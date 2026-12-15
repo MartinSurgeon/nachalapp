@@ -56,7 +56,12 @@ function joinList(items) {
 }
 
 // For the list: what each worker can do besides looking people up.
-const DOES = { take_attendance: 'takes attendance', edit_members: 'adds and edits members', send_messages: 'sends texts' };
+const DOES = {
+    take_attendance: 'takes attendance',
+    edit_members: 'adds and edits members',
+    send_messages: 'sends texts',
+    manage_ministries: 'manages ministries and titles',
+};
 
 function abilities(worker) {
     const list = (worker.permissions ?? []).map((key) => DOES[key]).filter(Boolean);

@@ -112,7 +112,7 @@ class WorkerPermissionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin', 'permissions' => []]);
 
         $this->actingAs($admin)->getJson('/api/me')
-            ->assertJsonPath('user.can', ['manage' => true, 'take_attendance' => true, 'edit_members' => true, 'send_messages' => true]);
+            ->assertJsonPath('user.can', ['manage' => true, 'take_attendance' => true, 'edit_members' => true, 'send_messages' => true, 'manage_ministries' => true]);
         $this->actingAs($admin)->postJson('/api/gatherings/'.Str::uuid(), ['details_sent' => true, 'title' => 'Sunday service', 'held_on' => now()->toDateString()])
             ->assertCreated();
     }

@@ -1,4 +1,4 @@
-import { reactive } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { liveQuery } from 'dexie';
 import { db } from './db';
 
@@ -35,6 +35,26 @@ export function pendingPhotoUrl(memberId) {
 }
 
 /**
+ * The address to show for a photo, without a blank moment after an upload: when this device's own
+ * copy (a blob: address) gives way to the server's, keep showing ours until the server's has loaded.
+ */
+export function useSteadySrc(getSrc) {
+    const shown = ref(getSrc());
+    watch(getSrc, (next) => {
+        if (!next || !shown.value?.startsWith('blob:')) {
+            shown.value = next;
+            return;
+        }
+        const preload = new Image();
+        preload.onload = preload.onerror = () => {
+            if (getSrc() === next) shown.value = next;
+        };
+        preload.src = next;
+    });
+    return shown;
+}
+
+/**
  * Shrink a photo from the camera or gallery to a small JPEG before saving.
  * Keeps uploads quick on mobile data and saves space on the phone.
  */
@@ -56,6 +76,16 @@ export async function resizePhoto(file, max = 800) {
     return new Promise((resolve, reject) => {
         canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not encode photo'))), 'image/jpeg', 0.85);
     });
+}
+
+/** A photo file as something a canvas can draw, turned the right way up. */
+export async function decodePhoto(file) {
+    return decode(file);
+}
+
+/** Pixel size of a decoded photo (ImageBitmap or <img>). */
+export function photoSize(source) {
+    return { width: source.width || source.naturalWidth, height: source.height || source.naturalHeight };
 }
 
 async function decode(file) {

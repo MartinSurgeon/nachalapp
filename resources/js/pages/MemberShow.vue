@@ -1,8 +1,10 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
+import PersonName from '../components/PersonName.vue';
+import PhotoViewer from '../components/PhotoViewer.vue';
 import Sheet from '../components/Sheet.vue';
 import TopBar from '../components/TopBar.vue';
 import { can } from '../auth';
@@ -15,10 +17,13 @@ import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
 import { contactLinks, displayPhone } from '../phone';
 import { personSummary } from '../attendance-report';
+import { pendingPhotoUrl } from '../photos';
+import { titleColour, titleOf } from '../title-store';
 import { addDays, ageOn, dayAndDate, daysAgo, formatDate, fullName, todayYmd } from '../util';
 
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
+const route = useRoute();
 const options = useOptions();
 
 // null once we know the person isn't on this device; undefined while loading.
@@ -77,6 +82,22 @@ const contact = computed(() => {
 const phoneText = computed(() => displayPhone(member.value?.phone, options.value.phone_country_code));
 
 const canEdit = computed(() => can('edit_members'));
+
+const title = computed(() => titleOf(member.value));
+
+// Tapping the photo opens it big. It's a step in the history, so the phone's back button closes it.
+const hasPhoto = computed(() => Boolean(member.value && (pendingPhotoUrl(member.value.id) ?? member.value.photo_url)));
+const canOpenPhoto = computed(() => hasPhoto.value || canEdit.value);
+const viewingPhoto = computed(() => route.query.photo === '1' && Boolean(member.value));
+
+function openPhoto() {
+    router.push({ query: { ...route.query, photo: '1' } });
+}
+
+function closePhoto() {
+    if (window.history.state?.back) router.back();
+    else router.replace({ query: { ...route.query, photo: undefined } });
+}
 const canManage = computed(() => can('manage'));
 const confirming = ref(false);
 
@@ -105,8 +126,20 @@ async function remove() {
         </div>
 
         <article v-else-if="member">
-            <MemberPhoto :member="member" :size="168" class="mt-4" />
-            <h1 class="mt-6 text-display font-bold tracking-tight">{{ fullName(member) }}</h1>
+            <button
+                v-if="canOpenPhoto"
+                type="button"
+                class="mt-4 block rounded-[2rem] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-brand"
+                @click="openPhoto"
+            >
+                <MemberPhoto :member="member" :size="168" />
+                <span class="sr-only">{{ hasPhoto ? `Open ${member.first_name}'s photo` : `Add a photo of ${member.first_name}` }}</span>
+            </button>
+            <MemberPhoto v-else :member="member" :size="168" class="mt-4" />
+            <h1 class="mt-6 text-display font-bold tracking-tight"><PersonName :member="member" /></h1>
+            <p v-if="title" class="mt-2">
+                <span class="title-badge" :class="titleColour(title).badge">{{ title.name }}</span>
+            </p>
             <p v-if="member._pending" class="mt-3 flex items-center gap-2 text-meta font-medium text-umber">
                 <Icon name="clock" class="size-4 shrink-0" />
                 {{ syncState.online ? 'Uploading…' : "Saved on this phone. It uploads when you're back online." }}
@@ -186,7 +219,7 @@ async function remove() {
                             <MemberPhoto :member="link.person" :size="48" />
                             <span class="min-w-0 flex-1">
                                 <span class="block text-meta font-semibold text-brand">{{ relativeLabel(link.kind, link.person.gender, options.relatives) }}</span>
-                                <span class="block truncate text-name font-semibold">{{ fullName(link.person) }}</span>
+                                <span class="block truncate text-name font-semibold"><PersonName :member="link.person" /></span>
                             </span>
                             <Icon name="chevron" class="size-5 shrink-0 text-ink-soft" />
                         </RouterLink>
@@ -203,6 +236,8 @@ async function remove() {
                 Delete member
             </button>
         </article>
+
+        <PhotoViewer v-if="viewingPhoto" :member="member" @close="closePhoto" />
 
         <Sheet :open="confirming" :title="`Delete ${member ? fullName(member) : 'member'}?`" @close="confirming = false">
             <p class="mt-2 text-ink-soft">This removes them from the directory on every phone, along with their family links.</p>

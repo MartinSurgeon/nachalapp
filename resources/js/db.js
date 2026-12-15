@@ -6,6 +6,7 @@ import Dexie from 'dexie';
 
   members     people, as the server sends them, plus _pending while a local change is unsent
   ministries  the ministry list
+  titles      titles such as Reverend (Rev.)
   outbox      changes made on this device, waiting to upload, in order
   photos      photos chosen on this device that have not uploaded yet
   meta        last sync time, form options, rejected changes
@@ -26,6 +27,14 @@ db.version(2).stores({
     outbox: '++seq, member_id, gathering_id',
     gatherings: 'id, held_on, *present_ids',
 });
+
+// Titles such as Reverend; members carry a title_id.
+// The first sync after this update downloads everything once, so titles created before it arrive.
+db.version(3)
+    .stores({
+        titles: 'id',
+    })
+    .upgrade((tx) => tx.table('meta').put({ key: 'needs_full_pull', value: true }));
 
 export async function getMeta(key) {
     return (await db.meta.get(key))?.value;

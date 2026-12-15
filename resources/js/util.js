@@ -1,3 +1,5 @@
+import { prefixOf, titleOf } from './title-store';
+
 /** A random id for a new member. randomUUID needs HTTPS, so fall back when it's missing. */
 export function uuid() {
     if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
@@ -15,8 +17,15 @@ export function hash(text = '') {
     return Math.abs(h);
 }
 
-export function fullName(member) {
+/** "Kwame Mensah": the name alone, for sorting and initials. */
+export function plainName(member) {
     return `${member?.first_name ?? ''} ${member?.last_name ?? ''}`.trim();
+}
+
+/** "Rev. Kwame Mensah": the name with the short form of their title, as shown to people. */
+export function fullName(member) {
+    const prefix = prefixOf(titleOf(member));
+    return prefix ? `${prefix} ${plainName(member)}` : plainName(member);
 }
 
 export function initials(member) {
@@ -80,8 +89,9 @@ export function people(count) {
     return count === 1 ? '1 person' : `${count} people`;
 }
 
+/** Alphabetical by name; titles don't count, so Rev. Kwame sorts under K. */
 export function byName(a, b) {
-    return fullName(a).localeCompare(fullName(b), undefined, { sensitivity: 'base' });
+    return plainName(a).localeCompare(plainName(b), undefined, { sensitivity: 'base' });
 }
 
 /** Go back if there is somewhere to go back to in this app, otherwise to the fallback. */

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Gathering;
 use App\Models\Member;
 use App\Models\Ministry;
+use App\Models\Title;
 use App\Support\Relatives;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,11 @@ class SyncController extends Controller
             ->orderBy('name')
             ->get();
 
+        $titles = Title::query()
+            ->when($since, fn ($q) => $q->withTrashed()->where('updated_at', '>=', $since))
+            ->orderBy('id')
+            ->get();
+
         // Attendance from the last year or so; older lists stay on the server.
         $gatherings = Gathering::query()
             ->when($since, fn ($q) => $q->withTrashed()->where('updated_at', '>=', $since))
@@ -60,6 +66,7 @@ class SyncController extends Controller
             'full' => $since === null,
             'members' => $members->map(fn (Member $m) => $m->toSyncArray($ministryIds->get($m->id, []), $relatives->get($m->id, [])))->values(),
             'ministries' => $ministries->map(fn (Ministry $m) => $m->toSyncArray())->values(),
+            'titles' => $titles->map(fn (Title $t) => $t->toSyncArray())->values(),
             'gatherings' => $gatherings->map(fn (Gathering $g) => $g->toSyncArray($presentIds->get($g->id, [])))->values(),
             'options' => [
                 'genders' => config('nachal.genders'),

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { pendingPhotoUrl } from '../photos';
+import { pendingPhotoUrl, useSteadySrc } from '../photos';
 import { hash, initials } from '../util';
 
 const props = defineProps({
@@ -26,7 +26,7 @@ watch(
     () => (failed.value = false),
 );
 
-const src = computed(
+const src = useSteadySrc(
     () => pendingPhotoUrl(props.member.id) ?? (failed.value ? null : props.member.photo_url) ?? null,
 );
 </script>

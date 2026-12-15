@@ -4,7 +4,7 @@ import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PageHeader from '../components/PageHeader.vue';
 import Sheet from '../components/Sheet.vue';
-import { auth } from '../auth';
+import { can } from '../auth';
 import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
@@ -12,10 +12,14 @@ import { createMinistry, deleteMinistry, renameMinistry } from '../ministries';
 import { syncState } from '../sync';
 import { toast } from '../toast';
 import { byName, people } from '../util';
+import { titleColour } from '../title-store';
 
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
 const members = useLiveQuery(() => db.members.toArray());
-const canManage = computed(() => Boolean(auth.user?.can_manage));
+// Workers may be allowed to add and rename ministries; deleting one stays with administrators.
+const canEdit = computed(() => can('manage_ministries'));
+const canDelete = computed(() => can('manage'));
+const titles = useLiveQuery(() => db.titles.orderBy('id').toArray());
 
 const rows = computed(() =>
     (ministries.value ?? []).map((ministry) => ({
@@ -118,7 +122,7 @@ async function remove() {
             :subtitle="ministries?.length ? `${ministries.length} ${ministries.length === 1 ? 'ministry' : 'ministries'}` : ''"
         />
 
-        <div v-if="canManage" class="mb-4">
+        <div v-if="canEdit" class="mb-4">
             <button v-if="!adding" type="button" class="btn btn-outline" @click="startAdding">
                 <Icon name="plus" class="size-5" />
                 Add ministry
@@ -148,7 +152,7 @@ async function remove() {
             <div v-if="!rows.length" class="mt-6">
                 <p class="text-section">No ministries yet.</p>
                 <p class="mt-2 text-ink-soft">
-                    {{ canManage ? 'Add the ministries your church runs, like Choir or Ushering.' : 'An administrator can add the ministries your church runs.' }}
+                    {{ canEdit ? 'Add the ministries your church runs, like Choir or Ushering.' : 'An administrator can add the ministries your church runs.' }}
                 </p>
             </div>
 
@@ -167,10 +171,10 @@ async function remove() {
                         </div>
                     </RouterLink>
                     <button
-                        v-if="canManage"
+                        v-if="canEdit"
                         type="button"
                         class="btn-icon -mr-3 shrink-0 text-ink-soft"
-                        :aria-label="`Rename or delete ${row.name}`"
+                        :aria-label="`${canDelete ? 'Rename or delete' : 'Rename'} ${row.name}`"
                         @click="openEditor(row)"
                     >
                         <Icon name="edit" class="size-5" />
@@ -178,6 +182,20 @@ async function remove() {
                 </li>
             </ul>
         </template>
+
+        <RouterLink
+            to="/titles"
+            class="mt-8 flex min-h-16 items-center gap-3 rounded-2xl bg-paper px-4 py-3 shadow-[inset_0_0_0_1.5px_var(--color-line)] active:bg-brand-soft/60"
+        >
+            <span class="min-w-0 flex-1">
+                <span class="block font-semibold">Titles</span>
+                <span class="mt-1 flex flex-wrap gap-1.5">
+                    <span v-for="t in titles ?? []" :key="t.id" class="title-badge" :class="titleColour(t).badge">{{ t.name }}</span>
+                    <span v-if="titles && !titles.length" class="text-meta text-ink-soft">Such as Reverend or Pastor</span>
+                </span>
+            </span>
+            <Icon name="chevron" class="size-5 shrink-0 text-ink-soft" />
+        </RouterLink>
 
         <Sheet :open="Boolean(editing)" :title="confirmingDelete ? `Delete ${editing?.name}?` : 'Edit ministry'" @close="closeEditor">
             <template v-if="editing && !confirmingDelete">
@@ -194,7 +212,7 @@ async function remove() {
                     <p v-if="editError" id="edit-ministry-error" class="field-error">{{ editError }}</p>
                     <div class="mt-6 grid gap-3">
                         <button type="submit" class="btn btn-primary" :disabled="busy">Save name</button>
-                        <button type="button" class="btn btn-danger-quiet" @click="confirmingDelete = true">
+                        <button v-if="canDelete" type="button" class="btn btn-danger-quiet" @click="confirmingDelete = true">
                             <Icon name="trash" class="size-5" />
                             Delete ministry
                         </button>

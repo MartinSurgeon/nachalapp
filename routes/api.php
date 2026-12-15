@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\MinistryController;
 use App\Http\Controllers\Api\PasswordController;
 use App\Http\Controllers\Api\SyncController;
+use App\Http\Controllers\Api\TitleController;
 use App\Http\Controllers\Api\WorkerController;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +38,10 @@ Route::middleware('auth')->group(function () {
         Route::post('ministries', [MinistryController::class, 'store']);
         Route::put('ministries/{ministry}', [MinistryController::class, 'update']);
         Route::delete('ministries/{ministry}', [MinistryController::class, 'destroy']);
+
+        Route::post('titles', [TitleController::class, 'store']);
+        Route::put('titles/{title}', [TitleController::class, 'update']);
+        Route::delete('titles/{title}', [TitleController::class, 'destroy']);
 
         Route::post('gatherings/{id}', [GatheringController::class, 'upsert'])->whereUuid('id');
         Route::delete('gatherings/{id}', [GatheringController::class, 'destroy'])->whereUuid('id');

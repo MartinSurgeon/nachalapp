@@ -16,7 +16,7 @@ class MinistryController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
-        Gate::authorize('manage');
+        Gate::authorize('manage_ministries');
 
         $ministry = Ministry::create($this->validated($request));
 
@@ -25,7 +25,7 @@ class MinistryController extends Controller
 
     public function update(Request $request, Ministry $ministry): JsonResponse
     {
-        Gate::authorize('manage');
+        Gate::authorize('manage_ministries');
 
         $ministry->update($this->validated($request, $ministry));
 

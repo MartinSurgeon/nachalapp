@@ -8,7 +8,9 @@
   the whole message into Unicode: 70 to a text, or 67 a part.
 */
 
-/** Written in a message, it becomes each person's first name. */
+import { prefixOf, titleOf } from './title-store';
+
+/** Written in a message, it becomes each person's first name, with their title if they have one. */
 export const NAME = '{name}';
 
 const GSM_BASIC =
@@ -64,7 +66,12 @@ export const usesName = (text = '') => text.includes(NAME);
 
 export const forPerson = (text, firstName) => text.split(NAME).join(firstName);
 
-export const firstNameOf = (member) => member.first_name?.trim() || 'friend';
+/** How a text greets someone: "Rev. Kwame" with a title, else "Kwame". Mirrors Member::greetingName. */
+export function firstNameOf(member) {
+    const first = member.first_name?.trim() || 'friend';
+    const prefix = prefixOf(titleOf(member));
+    return prefix ? `${prefix} ${first}` : first;
+}
 
 /** A message with {name} filled in for one person, e.g. to open in WhatsApp. */
 export const textFor = (text, member) => forPerson(tidy(text), firstNameOf(member));

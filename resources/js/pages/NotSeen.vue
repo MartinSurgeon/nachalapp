@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
+import PersonName from '../components/PersonName.vue';
 import TopBar from '../components/TopBar.vue';
 import { notSeenLately, serviceDays } from '../attendance-report';
 import { can } from '../auth';
@@ -10,7 +11,7 @@ import { useLiveQuery } from '../live';
 import { useOptions } from '../options';
 import { contactLinks } from '../phone';
 import { textFor } from '../sms';
-import { fullName, monthName, parseDate, todayYmd } from '../util';
+import { monthName, parseDate, todayYmd } from '../util';
 
 /*
   People who have missed several services in a row, the ones seen most
@@ -75,7 +76,7 @@ function shortDate(ymd) {
                         <RouterLink :to="`/members/${row.member.id}`" class="flex min-w-0 flex-1 items-center gap-4 active:opacity-70">
                             <MemberPhoto :member="row.member" :size="48" />
                             <span class="min-w-0">
-                                <span class="block truncate text-name font-semibold">{{ fullName(row.member) }}</span>
+                                <span class="block truncate text-name font-semibold"><PersonName :member="row.member" /></span>
                                 <span class="block text-meta font-semibold text-umber">Missed {{ services(row.missed) }}</span>
                                 <span class="block text-meta text-ink-soft">{{ row.lastSeen ? `Last came ${shortDate(row.lastSeen)}` : 'Never marked present' }}</span>
                             </span>

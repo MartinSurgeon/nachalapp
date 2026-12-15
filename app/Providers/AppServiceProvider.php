@@ -36,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
             'take_attendance' => "You haven't been allowed to take attendance. Ask an administrator.",
             'edit_members' => "You haven't been allowed to add or edit members. Ask an administrator.",
             'send_messages' => "You haven't been allowed to send text messages. Ask an administrator.",
+            'manage_ministries' => "You haven't been allowed to change ministries and titles. Ask an administrator.",
         ];
         foreach (array_keys(config('nachal.permissions')) as $permission) {
             Gate::define($permission, fn (User $user) => $user->hasPermission($permission)
