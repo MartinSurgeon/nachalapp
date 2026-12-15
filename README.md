@@ -2,6 +2,8 @@
 
 The member directory for Nachal Cathedral: a mobile-first web app for church workers that keeps working without internet.
 
+**What changed lately, in plain words:** [docs/WHATS-NEW.md](docs/WHATS-NEW.md).
+
 Each member has a photo, first and last name, gender, date of birth, phone number, email, location, ministries and their **family in the church** (husband, wife, father, mother, son, daughter, brother, sister and more), each linked to that person's own page. A member's page has one-tap **Call, WhatsApp, Text and Email** buttons, and the search finds people by name, area or part of their phone number. The members list can be grouped by name, location, family, ministry, birthday month, age group or gender. The home screen shows this month's birthdays.
 
 **Attendance** is taken on the phone, with or without internet: pick the service, tap the people who came, and count visitors. The app then lists the people who haven't come lately, with buttons to call them.
@@ -66,6 +68,7 @@ Numbers from other countries work when typed with `+` or `00`. Members' own phon
 ## How offline works
 
 - **The app itself** is saved on the phone by a service worker (`public/sw.js`) the first time it opens online. After that it opens with no connection.
+- **Browsers keep the built files for a year.** Every file in `public/build/assets` has a fingerprint in its name that changes with its contents, so `vite.config.js` writes a `public/build/assets/.htaccess` telling browsers they never need to check them again. `public/build/manifest.json` sits outside that folder and is always fresh.
 - **The directory** is copied into the phone's own database (IndexedDB, see `resources/js/db.js`). Search, birthdays and member pages read from that copy.
 - **Changes made offline** (adding, editing or deleting a member, photos and family links included) are saved on the phone and queued. They upload by themselves when the connection returns. The badge at the top shows "Offline, 2 changes waiting" until then.
 - **Sync** (`resources/js/sync.js`) uploads the queue, then downloads whatever changed on the server since the last sync. It runs when the app opens, when the connection returns, and every minute while the app is open. Members have ids made on the phone (UUIDs), so a retried upload never creates a duplicate.
