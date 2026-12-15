@@ -124,18 +124,15 @@ Genders, the kinds of family link (with their words for men and women, and what 
 
 ## Going live
 
-- **Use HTTPS.** Phones only allow offline mode on secure sites, so on plain `http://` the app works but can't go offline. (Testing on a phone over Wi-Fi at `http://192.168.x.x:8000` is not secure either, so you'll see the same.)
-- Serve the app from the root of its own domain or subdomain (for example `members.yourchurch.org`), with the web root pointing at `public/`.
-- Upload the built files in `public/build` (run `npm run build` first; that folder is not committed to git).
-- In the live `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://…`, and the live database details.
-- Run `php artisan migrate --force` and `php artisan db:seed --force` (the seeder only adds the starter ministries in production), then create the first admin with `php artisan nachal:user`.
-- Add the SMSOnlineGH settings to the live `.env` (see Text messages), with `NACHAL_SMS_DRIVER=smsonlinegh`.
-- For birthday texts, add a cron job that runs Laravel's scheduler every minute (in cPanel: Cron Jobs). Change the path to where the app is:
+The live site is https://nachal.rmgroupstrategies.com on Namecheap (cPanel), next to the existing website in `public_html`, which it never touches. **[docs/DEPLOY.md](docs/DEPLOY.md)** has the one-time setup step by step and how to release an update (`.\scripts\release.ps1`, then Update from Remote and Deploy HEAD Commit in cPanel). `.cpanel.yml` is what cPanel runs on each deploy.
 
-  ```
-  * * * * * cd /home/youruser/nachalapp && php artisan schedule:run >> /dev/null 2>&1
-  ```
-- Don't run the demo seeder on the live site.
+In short:
+
+- **Use HTTPS.** Phones only allow offline mode on secure sites, so on plain `http://` the app works but can't go offline. (Testing on a phone over Wi-Fi at `http://192.168.x.x:8000` is not secure either, so you'll see the same.)
+- The app is served from the root of its own subdomain, with the web root pointing at `public/`. The built front end goes up on the `production` branch only; `main` never carries it.
+- The live `.env` has `APP_ENV=production`, `APP_DEBUG=false`, the live database, and the SMSOnlineGH key. It exists only on the server.
+- A cron job runs Laravel's scheduler every minute, for birthday texts.
+- Never run the demo seeder or `migrate:fresh` on the live site.
 
 Member photos are stored privately in `storage/app/private/members` and are only served to signed-in users. Back that folder up along with the database.
 

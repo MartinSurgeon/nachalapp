@@ -1,0 +1,34 @@
+---
+# What cPanel does on "Deploy HEAD Commit" (cPanel > Git Version Control > Manage > Pull or Deploy).
+#
+# The app runs from ~/nachalapp (its public/ is the subdomain's document root), cPanel clones into
+# ~/repositories/nachalapp, and the PHP 8.3 command line is /opt/alt/php83/usr/bin/php. The existing website in
+# public_html is never touched. Setup steps: docs/DEPLOY.md.
+#
+# The clone is on the "production" branch (made by scripts/release.ps1, with the built front end in public/build).
+# The server's own .env and storage/ are never in Git and never touched here.
+#
+# cPanel runs these tasks one after another in ONE shell, so a "cd" in one task would still apply in the next. Every
+# task that changes folder does it inside ( ... ), and every path is written in full. (Without that, a "cd" in the
+# maintenance step once made the copy below copy the app onto itself, and every deploy silently changed nothing.)
+#
+# Composer is a copy in ~/bin/composer.phar: Namecheap's cPanel has none the deploy can use.
+deployment:
+  tasks:
+    - 'echo "Deploying: $(git -C $HOME/repositories/nachalapp log --oneline -1)"'
+    - '/bin/mkdir -p $HOME/nachalapp/bootstrap/cache'
+    # While files change, visitors see "being updated" instead of a half-copied app.
+    - 'if [ -f $HOME/nachalapp/.env ] && [ -d $HOME/nachalapp/vendor ]; then (cd $HOME/nachalapp && /opt/alt/php83/usr/bin/php artisan down --retry=15); fi; true'
+    # The code, from the clone named in full. Only if the clone is really there, since --delete would otherwise empty the
+    # app. The first time only, storage/ is copied too; after that it holds the server's own data (member photos too).
+    - 'test -f $HOME/repositories/nachalapp/artisan && /bin/rsync -a --delete --exclude=.git --exclude=.env --exclude=/storage/ --exclude=/vendor/ --exclude=/node_modules/ --exclude=/tests/ --exclude=/bootstrap/cache/ --exclude=/error_log --exclude=/public/error_log $HOME/repositories/nachalapp/ $HOME/nachalapp/'
+    - 'if [ ! -d $HOME/nachalapp/storage/framework ]; then /bin/cp -r $HOME/repositories/nachalapp/storage $HOME/nachalapp/; fi'
+    # The web server runs as another user: it must be able to enter the app folder to reach public/ (755). The copy
+    # above gives ~/nachalapp the clone's own folder permissions, which on Namecheap are private to the account.
+    - '/bin/chmod 755 $HOME/nachalapp $HOME/nachalapp/public'
+    - '(cd $HOME/nachalapp && /opt/alt/php83/usr/bin/php -d memory_limit=1G $HOME/bin/composer.phar install --no-dev --optimize-autoloader --no-interaction)'
+    # Only once .env exists (made by hand after the first deploy): update the database, then cache settings and routes.
+    - 'if [ -f $HOME/nachalapp/.env ]; then (cd $HOME/nachalapp && /opt/alt/php83/usr/bin/php artisan migrate --force && /opt/alt/php83/usr/bin/php artisan optimize); fi'
+    - 'if [ -f $HOME/nachalapp/.env ]; then (cd $HOME/nachalapp && /opt/alt/php83/usr/bin/php artisan up); fi; true'
+    # Which commit is live, to check in one line: cat ~/nachalapp/storage/app/deployed.txt
+    - 'git -C $HOME/repositories/nachalapp log --oneline -1 > $HOME/nachalapp/storage/app/deployed.txt && echo "Live now: $(cat $HOME/nachalapp/storage/app/deployed.txt)"'
