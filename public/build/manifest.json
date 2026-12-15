@@ -1,0 +1,51 @@
+{
+  "node_modules/@fontsource-variable/sora/files/sora-latin-ext-wght-normal.woff2": {
+    "file": "assets/sora-latin-ext-wght-normal-CawQDOvP.woff2",
+    "src": "node_modules/@fontsource-variable/sora/files/sora-latin-ext-wght-normal.woff2"
+  },
+  "node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2": {
+    "file": "assets/sora-latin-wght-normal-DdqRvwsR.woff2",
+    "src": "node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2"
+  },
+  "resources/css/app.css": {
+    "file": "assets/app-CbdNy1pL.css",
+    "src": "resources/css/app.css",
+    "isEntry": true,
+    "name": "app",
+    "names": [
+      "app.css"
+    ]
+  },
+  "resources/images/grain.svg": {
+    "file": "assets/grain-BypdLA9O.svg",
+    "src": "resources/images/grain.svg"
+  },
+  "resources/images/nachal-logo-dark.png": {
+    "file": "assets/nachal-logo-dark-DtuYU-O0.png",
+    "src": "resources/images/nachal-logo-dark.png"
+  },
+  "resources/images/nachal-logo-solid.png": {
+    "file": "assets/nachal-logo-solid-CQqKPpRT.png",
+    "src": "resources/images/nachal-logo-solid.png"
+  },
+  "resources/images/nachal-mark-solid.png": {
+    "file": "assets/nachal-mark-solid-BM_P8cqA.png",
+    "src": "resources/images/nachal-mark-solid.png"
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-BVkwXFmm.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "css": [
+      "assets/app-BDQH2TFI.css"
+    ],
+    "assets": [
+      "assets/nachal-logo-solid-CQqKPpRT.png",
+      "assets/nachal-logo-dark-DtuYU-O0.png",
+      "assets/nachal-mark-solid-BM_P8cqA.png",
+      "assets/sora-latin-ext-wght-normal-CawQDOvP.woff2",
+      "assets/sora-latin-wght-normal-DdqRvwsR.woff2"
+    ]
+  }
+}
