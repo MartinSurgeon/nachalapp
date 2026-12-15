@@ -5,6 +5,7 @@ namespace App\Support\Sms;
 use App\Models\Member;
 use App\Models\TextMessage;
 use App\Models\TextRecipient;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,13 +26,19 @@ class Texter
      */
     public static function recipients(Collection $members): array
     {
+        // Titles in one query, not one per person.
+        if ($members instanceof EloquentCollection) {
+            $members->loadMissing('title');
+        }
+
         $people = [];
         foreach ($members as $member) {
             $phone = ltrim((string) $member->phone, '+');
             if ($phone === '' || isset($people[$phone])) {
                 continue;
             }
-            $people[$phone] = ['member' => $member, 'phone' => $phone, 'name' => trim($member->first_name) ?: 'friend'];
+            // "Rev. Kwame" when they have a title.
+            $people[$phone] = ['member' => $member, 'phone' => $phone, 'name' => $member->greetingName()];
         }
 
         return array_values($people);

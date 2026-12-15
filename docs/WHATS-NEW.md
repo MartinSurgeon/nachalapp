@@ -5,6 +5,62 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 16 December 2026: titles, a big photo view, and framing faces
+
+### Titles before names
+
+**What changed.** Members can now have a title: **Bishop (Bp.)**, **Reverend (Rev.)**, **Pastor (Ps.)** or
+**Minister Shepherd (MS)**. The short form goes in front of their name everywhere: in the members list, on their
+page, in search, and in the greeting of a text message ("Hello Rev. Kwame, …").
+
+Each title has its own colour: Bishop purple, Reverend gold, Pastor blue, Minister Shepherd rose. Like the coloured
+stoles on the altar, you can tell at a glance who is who without reading.
+
+**How to use it.** Edit a member and tap their title, above the first name. To add a new title (say Deacon, short
+form Dcn.), go to **Ministries**, then **Titles** at the bottom. The app picks a colour the other titles aren't using
+yet, and that title keeps it.
+
+**Good to know.**
+
+- Searching "reverend" finds everyone with that title.
+- Lists still sort by name: Rev. Kwame comes under K, not R.
+- Deleting a title doesn't delete anyone. It just disappears from in front of their names.
+
+### Who may change ministries and titles
+
+**What changed.** There's a new switch for workers: **Manage ministries and titles**. Turn it on under
+**Account, then Workers**.
+
+**Why.** Before, only administrators could add or rename a ministry. Now you can hand that job to the church
+secretary without making them an administrator.
+
+**The rule.** A worker with the switch on can **add** and **rename** ministries and titles, but can't **delete**
+them. Deleting stays with administrators, because it affects everyone in that ministry. It's like a sacristan who may
+add new hymn boards but not throw old ones away.
+
+### Tap a photo to see it big
+
+**What changed.** On a member's page, tap their picture. It opens full screen on a dark background, like the
+phone's gallery, with **Call** and **WhatsApp** buttons underneath.
+
+People allowed to edit members also see **Change photo** and **Remove photo** there. So fixing a bad photo takes
+two taps, without opening the whole edit form. The phone's **back button** closes the big view.
+
+### Framing the face
+
+**What changed.** After you take or choose a photo, a framing screen opens. Drag the photo with one finger, and
+pinch with two (or use the slider) to zoom, until the face sits inside the circle. Then tap **Use photo**.
+
+**Why.** Think of a photographer at a church event who says "step a little to the left" before taking the picture.
+Until now, the app kept the whole photo and cut out the middle, so a face near the edge could end up cut off in the
+small round pictures. Now you decide what goes in the circle, and every round picture in the app shows the face in
+the middle.
+
+**A small extra.** Just after a photo is saved, the picture no longer blinks empty for a moment while it uploads. The
+phone keeps showing its own copy until the uploaded one has arrived.
+
+---
+
 ## 15 December 2026: the app opens faster on repeat visits
 
 **What changed.** Phones and computers are now told they may keep the app's files for a whole year, instead of

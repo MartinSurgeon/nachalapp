@@ -3,7 +3,7 @@ import { requestSync } from './sync';
 import { uuid } from './util';
 import { DEFAULT_RELATIVES, inverseOf } from './relatives';
 
-const FIELDS = ['first_name', 'last_name', 'gender', 'date_of_birth', 'location', 'phone', 'email'];
+const FIELDS = ['title_id', 'first_name', 'last_name', 'gender', 'date_of_birth', 'location', 'phone', 'email'];
 
 /**
  * Save a member on this device straight away, and queue the change for upload.
@@ -88,6 +88,11 @@ export async function saveMember(input, { photo = null, removePhoto = false, rel
 
     requestSync();
     return id;
+}
+
+/** Change (blob) or remove (null) just the photo, keeping everything else about them. */
+export function setMemberPhoto(member, blob) {
+    return saveMember({ ...member }, { photo: blob, removePhoto: !blob });
 }
 
 /** Remove a member on this device and queue the deletion for upload. */

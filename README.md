@@ -10,7 +10,11 @@ Each member has a photo, first and last name, gender, date of birth, phone numbe
 
 **Text messages** go to everyone, a ministry, an area, the people not seen lately, or people you pick, from the church's SMSOnlineGH account (sender ID NACHAL CATH). Each person's first name can be put in the text. Birthday texts can go out by themselves each morning.
 
-Only phone numbers an administrator has added can sign in. **Administrators** can do everything. **Workers** look people up, plus whatever an administrator switches on for each of them: taking attendance, adding and editing members, sending texts. Deleting members, ministries and attendance lists stays with administrators.
+Only phone numbers an administrator has added can sign in. **Administrators** can do everything. **Workers** look people up, plus whatever an administrator switches on for each of them: taking attendance, adding and editing members, sending texts, managing ministries and titles. Deleting members, ministries, titles and attendance lists stays with administrators.
+
+**Titles** such as Bishop (Bp.), Reverend (Rev.), Pastor (Ps.) and Minister Shepherd (MS) go before a member's name everywhere: lists, search, their page, and the greeting in texts ("Hello Rev. Kwame"). Each title keeps its own colour, picked when it is added (the colour the other titles use least) and stored with it. Titles are added, renamed and deleted from Ministries, then Titles. The four above are created by the migration, so a new install has them.
+
+**Photos:** tapping a member's picture opens it full screen with Call and WhatsApp; people allowed to edit members can change or remove it there. A new photo, from here or the member form, first opens a framing screen: drag and pinch (or use the slider) until the face is in the circle. The app saves that square, so faces sit in the middle of every round picture.
 
 The colours (purple `#7B1288`) and the arch-and-cross mark come from the Nachal Cathedral logo; the typeface is Sora. The app icons are made from the logo in `public/icons`. The page is a flat, softly tinted colour with a fine grain, like good paper (`resources/images/grain.svg`).
 
@@ -45,7 +49,7 @@ People sign in with their **phone number and password**, and only numbers an adm
 
 **Forgotten password:** an administrator opens the worker in Workers and taps Give a new sign-in code. The old password stops working and the worker is signed out everywhere.
 
-**What each worker can do:** open the worker in Workers and flip the switches: Take attendance (on for new workers), Add and edit members, Send text messages. Every worker can look people up. A change reaches the worker's phone at its next sync (within a minute while the app is open), and the server checks every change it receives, so a switched-off permission stops working straight away.
+**What each worker can do:** open the worker in Workers and flip the switches: Take attendance (on for new workers), Add and edit members, Send text messages, Manage ministries and titles (add and rename them; deleting stays with administrators). Every worker can look people up. A change reaches the worker's phone at its next sync (within a minute while the app is open), and the server checks every change it receives, so a switched-off permission stops working straight away.
 
 Administrators can also make someone an administrator or a worker, and remove someone's access. No one can remove or demote themselves, and the church always keeps at least one administrator. After 5 wrong tries, a number is locked out for 10 minutes, so codes can't be guessed.
 
@@ -145,7 +149,7 @@ Member photos are stored privately in `storage/app/private/members` and are only
 php artisan test
 ```
 
-Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
+Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), titles (the starting four, giving and removing them, colours, who may change them, texts greeting people with their title), and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
 
 ## Where things are
 
@@ -166,6 +170,8 @@ Covers sign-in by phone number (in every common format), adding workers with one
 | `resources/js/relatives.js`, `grouping.js` | family words, and the ways to group the list |
 | `resources/css/app.css` | colours (light and dark), type, the background and the pebble shapes |
 | `resources/js/theme.js` | the Automatic / Light / Dark setting |
+| `resources/js/titles.js`, `title-store.js` | titles: changes, and the short form and colour shown before names |
+| `resources/js/components/PhotoViewer.vue`, `PhotoFramer.vue` | the full-screen photo, and framing the face in a new photo |
 | `resources/images/` | the logo, as used inside the app |
 | `public/sw.js` | service worker |
 

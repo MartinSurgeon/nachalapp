@@ -139,6 +139,10 @@ async function buildForm(op) {
     for (const key of ['first_name', 'last_name', 'gender', 'date_of_birth', 'location', 'phone', 'email']) {
         form.append(key, data[key] ?? '');
     }
+    // Changes queued before titles existed have no title_id: leave the person's title as it is.
+    if ('title_id' in data) {
+        form.append('title_id', data.title_id ?? '');
+    }
     for (const id of data.ministry_ids ?? []) {
         form.append('ministry_ids[]', id);
     }
@@ -199,7 +203,7 @@ async function pull() {
 
     const photoUrls = [];
 
-    await db.transaction('rw', db.members, db.ministries, db.gatherings, db.outbox, db.meta, async () => {
+    await db.transaction('rw', db.members, db.ministries, db.titles, db.gatherings, db.outbox, db.meta, async () => {
         // People and attendance lists with unsent local changes keep the local version until it uploads.
         const queued = await db.outbox.toArray();
         const pendingIds = new Set(queued.map((op) => op.member_id).filter(Boolean));
@@ -226,6 +230,10 @@ async function pull() {
         await db.ministries.bulkPut(data.ministries.filter((m) => !m.deleted_at));
         await db.ministries.bulkDelete(data.ministries.filter((m) => m.deleted_at).map((m) => m.id));
 
+        const titles = data.titles ?? [];
+        await db.titles.bulkPut(titles.filter((t) => !t.deleted_at));
+        await db.titles.bulkDelete(titles.filter((t) => t.deleted_at).map((t) => t.id));
+
         if (data.full) {
             // Remove anything this device has that the server no longer does.
             const serverMembers = new Set(data.members.map((m) => m.id));
@@ -239,6 +247,12 @@ async function pull() {
                 (id) => !serverMinistries.has(id),
             );
             await db.ministries.bulkDelete(staleMinistries);
+
+            if (data.titles) {
+                const serverTitles = new Set(data.titles.map((t) => t.id));
+                const staleTitles = (await db.titles.toCollection().primaryKeys()).filter((id) => !serverTitles.has(id));
+                await db.titles.bulkDelete(staleTitles);
+            }
 
             const serverGatherings = new Set((data.gatherings ?? []).map((g) => g.id));
             const staleGatherings = (await db.gatherings.toCollection().primaryKeys()).filter(

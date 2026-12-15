@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
+import PersonName from '../components/PersonName.vue';
 import Sheet from '../components/Sheet.vue';
 import TopBar from '../components/TopBar.vue';
 import { errorMessage, isNetworkError } from '../api';
@@ -383,7 +384,7 @@ async function send() {
                     >
                         <MemberPhoto :member="m" :size="40" />
                         <span class="min-w-0 flex-1">
-                            <span class="block truncate font-semibold">{{ fullName(m) }}</span>
+                            <span class="block truncate font-semibold"><PersonName :member="m" /></span>
                             <span class="block truncate text-meta text-ink-soft">{{ m.phone ? m.location || '' : 'No phone number' }}</span>
                         </span>
                         <span

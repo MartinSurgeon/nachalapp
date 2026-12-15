@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import Icon from '../components/Icon.vue';
 import Logo from '../components/Logo.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
+import PersonName from '../components/PersonName.vue';
 import NotSeenCard from '../components/NotSeenCard.vue';
 import SyncBadge from '../components/SyncBadge.vue';
 import { notSeenLately } from '../attendance-report';
@@ -11,7 +12,7 @@ import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { useOptions } from '../options';
 import { syncState } from '../sync';
-import { fullName, monthName, parseDate, people, todayYmd, weekday } from '../util';
+import { byName, monthName, parseDate, people, todayYmd, weekday } from '../util';
 
 const options = useOptions();
 const members = useLiveQuery(() => db.members.toArray());
@@ -48,7 +49,7 @@ const birthdays = computed(() =>
             isToday: date.d === today,
             past: date.d < today,
         }))
-        .sort((a, b) => a.day - b.day || fullName(a.member).localeCompare(fullName(b.member))),
+        .sort((a, b) => a.day - b.day || byName(a.member, b.member)),
 );
 
 // Today's and upcoming birthdays come first; ones already past this month follow.
@@ -109,7 +110,7 @@ const recent = computed(() =>
                         <RouterLink :to="`/members/${b.member.id}`" class="flex items-center gap-4 py-2.5">
                             <MemberPhoto :member="b.member" :size="48" :celebrate="b.isToday" />
                             <div class="min-w-0">
-                                <p class="truncate text-name font-semibold">{{ fullName(b.member) }}</p>
+                                <p class="truncate text-name font-semibold"><PersonName :member="b.member" /></p>
                                 <p class="text-meta" :class="b.isToday ? 'font-bold text-umber' : 'text-ink-soft'">
                                     {{ birthdayText(b) }}
                                 </p>
@@ -123,7 +124,7 @@ const recent = computed(() =>
                         <li v-for="b in earlier" :key="b.member.id">
                             <RouterLink :to="`/members/${b.member.id}`" class="flex items-center gap-3 py-2">
                                 <MemberPhoto :member="b.member" :size="36" />
-                                <p class="min-w-0 flex-1 truncate">{{ fullName(b.member) }}</p>
+                                <p class="min-w-0 flex-1 truncate"><PersonName :member="b.member" /></p>
                                 <p class="shrink-0 text-meta text-ink-soft">Turned {{ b.turns }} on the {{ b.day }}{{ ordinal(b.day) }}</p>
                             </RouterLink>
                         </li>
@@ -141,7 +142,7 @@ const recent = computed(() =>
                         <RouterLink :to="`/members/${m.id}`" class="flex items-center gap-4 py-2.5">
                             <MemberPhoto :member="m" :size="48" />
                             <div class="min-w-0">
-                                <p class="truncate text-name font-semibold">{{ fullName(m) }}</p>
+                                <p class="truncate text-name font-semibold"><PersonName :member="m" /></p>
                                 <p v-if="m.location" class="truncate text-meta text-ink-soft">{{ m.location }}</p>
                             </div>
                         </RouterLink>

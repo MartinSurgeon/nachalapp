@@ -44,8 +44,8 @@ return [
     /*
     | What an administrator can let each worker do, besides looking people up.
     | Administrators can always do all of it. "default" is switched on for new
-    | workers. Deleting members, ministries and attendance lists stays with
-    | administrators.
+    | workers. Deleting members, ministries, titles and attendance lists stays
+    | with administrators.
     */
     'permissions' => [
         'take_attendance' => [
@@ -61,6 +61,11 @@ return [
         'send_messages' => [
             'label' => 'Send text messages',
             'hint' => "Texts go from the church's SMS account, and each one costs credit.",
+            'default' => false,
+        ],
+        'manage_ministries' => [
+            'label' => 'Manage ministries and titles',
+            'hint' => 'Add and rename ministries, and titles such as Reverend. Only administrators delete them.',
             'default' => false,
         ],
     ],

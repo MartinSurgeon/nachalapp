@@ -3,27 +3,34 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch }
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
+import PersonName from '../components/PersonName.vue';
 import RelativePicker from '../components/RelativePicker.vue';
 import TopBar from '../components/TopBar.vue';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { saveMember } from '../members';
 import { useOptions } from '../options';
-import { pendingPhotoUrl, resizePhoto } from '../photos';
+import { pendingPhotoUrl } from '../photos';
+import PhotoFramer from '../components/PhotoFramer.vue';
 import { syncState } from '../sync';
+import { can } from '../auth';
+import { titleColour } from '../title-store';
 import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
 import { displayPhone, normalizePhone } from '../phone';
-import { fullName, goBack, todayYmd } from '../util';
+import { goBack, todayYmd } from '../util';
 
 const props = defineProps({ id: { type: String, default: null } });
 const router = useRouter();
 const isNew = !props.id;
 const options = useOptions();
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
+const titles = useLiveQuery(() => db.titles.orderBy('id').toArray());
+const canEditTitles = computed(() => can('manage_ministries'));
 const today = todayYmd();
 
 const form = reactive({
+    title_id: null,
     first_name: '',
     last_name: '',
     gender: '',
@@ -47,6 +54,7 @@ if (!isNew) {
         }
         existing.value = member;
         Object.assign(form, {
+            title_id: member.title_id ?? null,
             first_name: member.first_name ?? '',
             last_name: member.last_name ?? '',
             gender: member.gender ?? '',
@@ -66,7 +74,6 @@ if (!isNew) {
 const newPhoto = shallowRef(null);
 const newPhotoUrl = ref(null);
 const removePhoto = ref(false);
-const preparingPhoto = ref(false);
 const photoError = ref('');
 
 const photoUrl = computed(() => {
@@ -81,20 +88,26 @@ function setNewPhoto(blob) {
     newPhotoUrl.value = blob ? URL.createObjectURL(blob) : null;
 }
 
-async function choosePhoto(event) {
+// A chosen photo opens in the framer first, so the face can be put in the middle.
+const framing = shallowRef(null);
+
+function choosePhoto(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     photoError.value = '';
-    preparingPhoto.value = true;
-    try {
-        setNewPhoto(await resizePhoto(file));
-        removePhoto.value = false;
-    } catch {
-        photoError.value = "That photo couldn't be opened. Choose a JPEG or PNG image.";
-    } finally {
-        preparingPhoto.value = false;
-    }
+    framing.value = file;
+}
+
+function framed(blob) {
+    framing.value = null;
+    setNewPhoto(blob);
+    removePhoto.value = false;
+}
+
+function framingFailed() {
+    framing.value = null;
+    photoError.value = "That photo couldn't be opened. Choose a JPEG or PNG image.";
 }
 
 function clearPhoto() {
@@ -230,14 +243,38 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                     </div>
                     <div class="flex flex-col items-start gap-1">
                         <label class="btn btn-outline">
-                            <input type="file" accept="image/*" class="sr-only" :disabled="preparingPhoto" @change="choosePhoto" />
-                            {{ preparingPhoto ? 'Preparing photo…' : photoUrl ? 'Change photo' : 'Add photo' }}
+                            <input type="file" accept="image/*" class="sr-only" @change="choosePhoto" />
+                            {{ photoUrl ? 'Change photo' : 'Add photo' }}
                         </label>
                         <button v-if="photoUrl" type="button" class="btn btn-danger-quiet min-h-11" @click="clearPhoto">Remove photo</button>
                     </div>
                 </div>
                 <p v-if="photoError" class="field-error">{{ photoError }}</p>
             </div>
+
+            <fieldset v-if="titles?.length || canEditTitles">
+                <legend class="field-label">Title</legend>
+                <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Title">
+                    <button type="button" role="radio" class="chip" :aria-checked="form.title_id === null" @click="form.title_id = null">
+                        None
+                    </button>
+                    <button
+                        v-for="t in titles"
+                        :key="t.id"
+                        type="button"
+                        role="radio"
+                        class="chip"
+                        :aria-checked="form.title_id === t.id"
+                        @click="form.title_id = t.id"
+                    >
+                        <span v-if="form.title_id !== t.id" class="-ml-1.5 mr-2 size-2.5 rounded-full bg-current" :class="titleColour(t).text" aria-hidden="true"></span>
+                        {{ t.name }}
+                    </button>
+                </div>
+                <RouterLink v-if="canEditTitles" to="/titles" class="mt-2 inline-block text-meta font-semibold text-brand underline underline-offset-4">
+                    Add or change titles
+                </RouterLink>
+            </fieldset>
 
             <div class="grid gap-7 sm:grid-cols-2 sm:gap-4">
                 <div>
@@ -363,7 +400,7 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                     <li v-for="link in linkedRelatives" :key="link.member_id" class="flex items-center gap-3 py-2.5">
                         <MemberPhoto :member="link.person" :size="40" />
                         <button type="button" class="min-w-0 flex-1 text-left" @click="openPicker(link.person)">
-                            <span class="block truncate font-semibold">{{ fullName(link.person) }}</span>
+                            <span class="block truncate font-semibold"><PersonName :member="link.person" /></span>
                             <span class="block text-meta text-brand">
                                 {{ relativeLabel(link.kind, link.person.gender, options.relatives) }}
                                 <span class="sr-only">. Tap to change.</span>
@@ -402,6 +439,8 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
             </fieldset>
         </form>
 
+        <PhotoFramer v-if="framing" :file="framing" @done="framed" @cancel="framing = null" @error="framingFailed" />
+
         <RelativePicker
             :open="picker.open"
             :person="picker.person"
@@ -418,7 +457,7 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
             v-if="status === 'ready'"
             class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-paper/95 px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur"
         >
-            <button type="submit" form="member-form" class="btn btn-primary mx-auto flex w-full max-w-[37.5rem]" :disabled="saving || preparingPhoto">
+            <button type="submit" form="member-form" class="btn btn-primary mx-auto flex w-full max-w-[37.5rem]" :disabled="saving">
                 {{ saving ? 'Saving…' : isNew ? 'Add member' : 'Save changes' }}
             </button>
         </div>

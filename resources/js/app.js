@@ -6,5 +6,6 @@ import App from './App.vue';
 import { router } from './router';
 import './install';
 import './theme';
+import './titles';
 
 createApp(App).use(router).mount('#app');

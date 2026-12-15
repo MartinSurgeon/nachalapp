@@ -12,7 +12,8 @@ import { useLiveQuery } from '../live';
 import { useOptions } from '../options';
 import { displayPhone } from '../phone';
 import { syncState } from '../sync';
-import { byName, people } from '../util';
+import { byName, fullName, people } from '../util';
+import { titleOf } from '../title-store';
 
 const GROUP_KEY = 'nachal.groupBy';
 
@@ -61,7 +62,7 @@ const filtered = computed(() => {
     const q = normalize(query.value.trim());
     return (members.value ?? [])
         .filter((m) => !ministry.value || m.ministry_ids?.includes(ministry.value))
-        .filter((m) => !q || normalize(`${m.first_name} ${m.last_name} ${m.location ?? ''}`).includes(q) || phoneMatches(m, q))
+        .filter((m) => !q || normalize(`${fullName(m)} ${titleOf(m)?.name ?? ''} ${m.location ?? ''}`).includes(q) || phoneMatches(m, q))
         .sort(byName);
 });
 

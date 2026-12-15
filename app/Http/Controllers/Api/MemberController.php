@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\Ministry;
+use App\Models\Title;
 use App\Support\MemberPhoto;
 use App\Support\PhoneNumber;
 use App\Support\Relatives;
@@ -29,6 +30,7 @@ class MemberController extends Controller
         Gate::authorize('edit_members');
 
         $data = $request->validate([
+            'title_id' => ['nullable', 'integer'],
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
             'gender' => ['required', Rule::in(array_keys(config('nachal.genders')))],
@@ -93,6 +95,13 @@ class MemberController extends Controller
                 $member->photo_path = null;
                 $member->photo_version = null;
                 DB::afterCommit(fn () => MemberPhoto::delete($old));
+            }
+
+            // Only when sent: a change queued on a phone before titles existed leaves it alone.
+            // A title deleted while the phone was offline is simply left off.
+            if (array_key_exists('title_id', $data)) {
+                $titleId = $data['title_id'];
+                $member->title_id = $titleId && Title::whereKey($titleId)->exists() ? (int) $titleId : null;
             }
 
             // Always bump updated_at so a change to ministries alone still reaches other phones.

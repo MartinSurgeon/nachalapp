@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
+import PersonName from '../components/PersonName.vue';
 import Sheet from '../components/Sheet.vue';
 import TopBar from '../components/TopBar.vue';
 import { can } from '../auth';
@@ -10,7 +11,7 @@ import { changeVisitors, deleteGathering, togglePresent } from '../attendance';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { toast } from '../toast';
-import { byName, dayAndDate, fullName } from '../util';
+import { byName, dayAndDate } from '../util';
 
 /*
   Taking attendance: tap a person to mark them present, tap again to undo.
@@ -174,7 +175,7 @@ async function remove() {
                         >
                             <MemberPhoto :member="m" :size="44" />
                             <span class="min-w-0 flex-1">
-                                <span class="block truncate font-semibold">{{ fullName(m) }}</span>
+                                <span class="block truncate font-semibold"><PersonName :member="m" /></span>
                                 <span v-if="m.location" class="block truncate text-meta text-ink-soft">{{ m.location }}</span>
                             </span>
                             <span

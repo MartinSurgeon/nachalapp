@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Relatives;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -27,6 +28,20 @@ class Member extends Model
         return [
             'date_of_birth' => 'date:Y-m-d',
         ];
+    }
+
+    public function title(): BelongsTo
+    {
+        return $this->belongsTo(Title::class);
+    }
+
+    /** How a text greets them: "Rev. Kwame", or just "Kwame" without a title. */
+    public function greetingName(): string
+    {
+        $first = trim((string) $this->first_name) ?: 'friend';
+        $title = $this->title_id ? $this->title : null;
+
+        return $title ? $title->prefix().' '.$first : $first;
     }
 
     public function ministries(): BelongsToMany
@@ -56,6 +71,7 @@ class Member extends Model
     {
         return [
             'id' => $this->id,
+            'title_id' => $this->title_id,
             'first_name' => $this->first_name,
             'last_name' => $this->last_name,
             'gender' => $this->gender,

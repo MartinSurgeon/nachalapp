@@ -6,6 +6,7 @@ import Members from './pages/Members.vue';
 import MemberShow from './pages/MemberShow.vue';
 import MemberForm from './pages/MemberForm.vue';
 import Ministries from './pages/Ministries.vue';
+import Titles from './pages/Titles.vue';
 import Account from './pages/Account.vue';
 import Password from './pages/Password.vue';
 import Workers from './pages/Workers.vue';
@@ -28,6 +29,7 @@ const routes = [
     { path: '/attendance/not-seen', component: NotSeen, meta: { tab: 'attendance' } },
     { path: '/attendance/:id', component: GatheringShow, props: true, meta: { tab: 'attendance' } },
     { path: '/ministries', component: Ministries, meta: { tab: 'ministries' } },
+    { path: '/titles', component: Titles, meta: { tab: 'ministries' } },
     { path: '/account', component: Account, meta: { tab: 'account' } },
     { path: '/password', component: Password },
     { path: '/workers', component: Workers, meta: { can: 'manage' } },
@@ -41,6 +43,8 @@ export const router = createRouter({
     history: createWebHistory(),
     routes,
     scrollBehavior(to, from, saved) {
+        // Same page, other details (like opening a photo): stay where you are.
+        if (to.path === from.path) return false;
         return saved ?? { top: 0 };
     },
 });
