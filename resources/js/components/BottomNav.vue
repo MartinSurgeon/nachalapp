@@ -1,0 +1,36 @@
+<script setup>
+import { useRoute } from 'vue-router';
+import Icon from './Icon.vue';
+
+const route = useRoute();
+
+const items = [
+    { tab: 'home', to: '/', icon: 'home', label: 'Home' },
+    { tab: 'members', to: '/members', icon: 'members', label: 'Members' },
+    { tab: 'attendance', to: '/attendance', icon: 'attendance', label: 'Attendance' },
+    { tab: 'ministries', to: '/ministries', icon: 'ministries', label: 'Ministries' },
+    { tab: 'account', to: '/account', icon: 'account', label: 'Account' },
+];
+</script>
+
+<template>
+    <nav
+        class="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+        aria-label="Main"
+    >
+        <ul class="mx-auto grid max-w-lg grid-cols-5">
+            <li v-for="item in items" :key="item.tab">
+                <RouterLink
+                    :to="item.to"
+                    class="group flex flex-col items-center gap-0.5 pt-2 pb-2.5 text-ink-soft aria-[current=page]:text-brand"
+                    :aria-current="route.meta.tab === item.tab ? 'page' : undefined"
+                >
+                    <span class="pebble-1 px-3.5 py-1 group-aria-[current=page]:bg-brand-soft">
+                        <Icon :name="item.icon" class="size-6" />
+                    </span>
+                    <span class="text-[0.75rem] font-medium tracking-tight">{{ item.label }}</span>
+                </RouterLink>
+            </li>
+        </ul>
+    </nav>
+</template>

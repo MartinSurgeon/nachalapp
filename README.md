@@ -1,0 +1,172 @@
+# Nachal
+
+The member directory for Nachal Cathedral: a mobile-first web app for church workers that keeps working without internet.
+
+Each member has a photo, first and last name, gender, date of birth, phone number, email, location, ministries and their **family in the church** (husband, wife, father, mother, son, daughter, brother, sister and more), each linked to that person's own page. A member's page has one-tap **Call, WhatsApp, Text and Email** buttons, and the search finds people by name, area or part of their phone number. The members list can be grouped by name, location, family, ministry, birthday month, age group or gender. The home screen shows this month's birthdays.
+
+**Attendance** is taken on the phone, with or without internet: pick the service, tap the people who came, and count visitors. The app then lists the people who haven't come lately, with buttons to call them.
+
+**Text messages** go to everyone, a ministry, an area, the people not seen lately, or people you pick, from the church's SMSOnlineGH account (sender ID NACHAL CATH). Each person's first name can be put in the text. Birthday texts can go out by themselves each morning.
+
+Only phone numbers an administrator has added can sign in. **Administrators** can do everything. **Workers** look people up, plus whatever an administrator switches on for each of them: taking attendance, adding and editing members, sending texts. Deleting members, ministries and attendance lists stays with administrators.
+
+The colours (purple `#7B1288`) and the arch-and-cross mark come from the Nachal Cathedral logo; the typeface is Sora. The app icons are made from the logo in `public/icons`. The page is a flat, softly tinted colour with a fine grain, like good paper (`resources/images/grain.svg`).
+
+**Light and dark:** Account, then Appearance: Automatic (follows the phone), Light or Dark. The choice is kept on each phone. `nachal-mark-solid.png` and `nachal-logo-solid.png` are the logo with its cut-out cross filled white, so it stays white on the dark background; `nachal-logo-dark.png` has light lettering for dark mode. The original logo files are unchanged.
+
+Built with Laravel 12 (PHP 8.2+), MySQL, Vue 3 and Tailwind CSS 4.
+
+## Run it on this computer (XAMPP)
+
+```bash
+composer install
+npm install
+cp .env.example .env            # then set DB_DATABASE, DB_USERNAME, DB_PASSWORD
+php artisan key:generate
+php artisan migrate --seed      # creates the tables, 8 starter ministries and a local admin
+php artisan db:seed --class=DemoMembersSeeder   # optional: 18 sample people and 2 months of attendance
+npm run build
+php artisan serve               # open http://127.0.0.1:8000
+```
+
+Sign in locally with phone number **020 000 0000** and password **password**. That account is only created when `APP_ENV=local`.
+
+To start over with an empty directory: `php artisan migrate:fresh --seed`.
+
+While changing the front end, run `npm run dev` alongside `php artisan serve`. The offline service worker switches itself off while the dev server runs, so your changes show up straight away. Run `npm run build` when you're done.
+
+## Who can sign in
+
+People sign in with their **phone number and password**, and only numbers an administrator has added can sign in.
+
+**Adding a worker (in the app):** Account, then Workers, then Add a worker. Enter their name and phone number and choose Worker or Administrator. The app shows a one-time 6-digit sign-in code; send it by text message from your phone, or read it out. The worker signs in with their number and that code, and must choose their own password before they see the directory. The code works once.
+
+**Forgotten password:** an administrator opens the worker in Workers and taps Give a new sign-in code. The old password stops working and the worker is signed out everywhere.
+
+**What each worker can do:** open the worker in Workers and flip the switches: Take attendance (on for new workers), Add and edit members, Send text messages. Every worker can look people up. A change reaches the worker's phone at its next sync (within a minute while the app is open), and the server checks every change it receives, so a switched-off permission stops working straight away.
+
+Administrators can also make someone an administrator or a worker, and remove someone's access. No one can remove or demote themselves, and the church always keeps at least one administrator. After 5 wrong tries, a number is locked out for 10 minutes, so codes can't be guessed.
+
+The first administrator is created on the server:
+
+```bash
+php artisan nachal:user 0241234567 --name="Pastor James" --role=admin
+```
+
+It asks for the password. Run it again with the same number to change the name, role (`admin` or `worker`) or password.
+
+Phone numbers can be typed any common way (`024 123 4567`, `+233 24 123 4567`, `00233…`, `+233 (0)24…`). They are all stored as `+233241234567`, so any of them signs in. Local numbers starting with 0 use the country code in `.env`:
+
+```
+NACHAL_PHONE_COUNTRY_CODE=233   # Ghana
+```
+
+Numbers from other countries work when typed with `+` or `00`. Members' own phone numbers are read and stored the same way (the app checks them on the phone too, so a wrong number is caught even offline).
+
+## How offline works
+
+- **The app itself** is saved on the phone by a service worker (`public/sw.js`) the first time it opens online. After that it opens with no connection.
+- **The directory** is copied into the phone's own database (IndexedDB, see `resources/js/db.js`). Search, birthdays and member pages read from that copy.
+- **Changes made offline** (adding, editing or deleting a member, photos and family links included) are saved on the phone and queued. They upload by themselves when the connection returns. The badge at the top shows "Offline, 2 changes waiting" until then.
+- **Sync** (`resources/js/sync.js`) uploads the queue, then downloads whatever changed on the server since the last sync. It runs when the app opens, when the connection returns, and every minute while the app is open. Members have ids made on the phone (UUIDs), so a retried upload never creates a duplicate.
+- Ministries and workers can only be added, changed or removed online.
+- Signing out removes the directory and photos from the phone.
+
+Attendance works offline too, and several ushers can mark the same service on different phones at once (see below).
+
+When two people edit the same member offline, the last one to upload wins. Family links are only sent when they were changed, so editing someone's location on one phone can't undo a link added on another.
+
+## Family links
+
+A link is saved on both people: adding Isaac as Ama's husband also shows Ama as Isaac's wife. The word shown follows the relative's gender (a parent shows as Father or Mother). Deleting a member removes their links. The **Family** grouping on the members list puts everyone connected by links together, oldest first, named after the most common surname.
+
+## Attendance
+
+- **Take attendance** asks for the date and the service: Sunday service, Midweek service, Prayer meeting, a ministry's meeting, or any other name. For a ministry's meeting, that ministry's members are listed first.
+- Tap a person to mark them present; tap again to undo. **Visitors** are people who aren't in the directory: count them with the + and − buttons.
+- **Several ushers can share one service.** The list's id is made from its name and date, so two phones that start "Sunday service" for the same day, even offline, fill in the same list. Each phone only sends the people it marked and the visitors it counted, so nobody undoes anyone else's taps.
+- **Not seen lately** lists people who have missed 3 or more church-wide services in a row (and haven't been to anything, ministry meetings included, for 3 weeks). It counts recorded services, so a Sunday nobody took attendance for doesn't count against anyone. People never marked at all are included once they've missed 3 services since being added to the directory. Each row says how many services they missed and when they last came, with Call and WhatsApp; WhatsApp opens with a welcome-back message, and Text them all opens a text with the same message. A reminder card on Home and Attendance shows how many people have stopped coming.
+- A member's page shows when they last came, and how many of the last 4 weeks' services they came to.
+- Phones keep about the last 13 months of attendance. Older lists stay on the server.
+
+## Text messages
+
+Texts are sent through [SMSOnlineGH](https://smsonlinegh.com) (their API version 5), from the church's own account.
+
+**Setting it up:**
+
+1. In the SMSOnlineGH portal, switch on sending by API and copy the API key.
+2. Make sure the sender ID **NACHAL CATH** is approved on the account. Texts from a sender ID that isn't approved are refused.
+3. In the server's `.env`:
+
+   ```
+   SMSONLINEGH_API_KEY=your-key-here
+   NACHAL_SMS_SENDER="NACHAL CATH"
+   NACHAL_SMS_DRIVER=smsonlinegh
+   ```
+
+   Keep the key in `.env` only: never in the code or in git.
+
+On this computer `.env` has `NACHAL_SMS_DRIVER=log`: **test mode**. Texts are written to `storage/logs/laravel.log` instead of being sent, and the app says so on screen, so you can try everything without spending credit.
+
+**Sending:** Account, then Text messages, then Write a message (or Text them all from Not seen lately, or Send a text message on the home screen). Choose who gets it: everyone, a ministry, an area, the people not seen lately, or people you pick. Tap **First name** to put `{name}` in the text; each person gets their own first name there. The app shows what one person will receive, how many texts it takes, and roughly how much credit it uses, then asks before sending. Afterwards it lists who was reached and why anyone wasn't (no credit, a number the network refused).
+
+- Sending needs a connection. A message written offline is kept on the phone until it can be sent.
+- Pressing Send twice, or sending again after the connection dropped, never texts anyone twice: each message has an id made on the phone, and the server recognises it.
+- People without a phone number are left out, and a phone shared by two members gets the text once.
+- **Text length:** a text holds 160 plain characters (153 each when split). Letters like ɛ and ɔ, or emoji, anywhere in the message or in a name, make every text hold 70 instead (67 when split), so the same message costs more. Curly quotes and long dashes from phone keyboards are changed to plain ones so they don't do this. Messages are limited to 6 texts per person.
+
+**Birthday texts:** an administrator switches them on under Text messages, and can change the wording. Everyone with a birthday that day and a phone number gets one at 7:00 in the morning (server time; the app's clock is UTC, which is Ghana time). A second run at 12:00 reaches anyone the first one missed, for example if the connection or credit ran out; nobody gets two birthday texts in a year. People born on 29 February are texted on the 28th in other years. This needs the server's scheduler running (see Going live). You can also run it by hand: `php artisan nachal:birthday-texts`.
+
+## Changing the form choices
+
+Genders, the kinds of family link (with their words for men and women, and what each one is from the other side), the worker permissions and their descriptions, and the text message settings (the longest message, the birthday times and the starting birthday wording) live in `config/nachal.php`. So do the attendance settings: `gathering_titles` (the services offered when taking attendance), `missing_after_weeks` (how many services in a row someone must miss to count as not seen lately, 3 by default), `missed_text` (the welcome-back message; `{name}` becomes their first name) and `attendance_days_on_phone` (how far back phones keep attendance). Phones pick up changes on their next sync.
+
+## Going live
+
+- **Use HTTPS.** Phones only allow offline mode on secure sites, so on plain `http://` the app works but can't go offline. (Testing on a phone over Wi-Fi at `http://192.168.x.x:8000` is not secure either, so you'll see the same.)
+- Serve the app from the root of its own domain or subdomain (for example `members.yourchurch.org`), with the web root pointing at `public/`.
+- Upload the built files in `public/build` (run `npm run build` first; that folder is not committed to git).
+- In the live `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL=https://…`, and the live database details.
+- Run `php artisan migrate --force` and `php artisan db:seed --force` (the seeder only adds the starter ministries in production), then create the first admin with `php artisan nachal:user`.
+- Add the SMSOnlineGH settings to the live `.env` (see Text messages), with `NACHAL_SMS_DRIVER=smsonlinegh`.
+- For birthday texts, add a cron job that runs Laravel's scheduler every minute (in cPanel: Cron Jobs). Change the path to where the app is:
+
+  ```
+  * * * * * cd /home/youruser/nachalapp && php artisan schedule:run >> /dev/null 2>&1
+  ```
+- Don't run the demo seeder on the live site.
+
+Member photos are stored privately in `storage/app/private/members` and are only served to signed-in users. Back that folder up along with the database.
+
+## Tests
+
+```bash
+php artisan test
+```
+
+Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
+
+## Where things are
+
+| | |
+|---|---|
+| `app/Http/Controllers/Api/` | sign-in, passwords, workers and their permissions, sync, members, ministries, attendance, text messages |
+| `app/Support/Sms/` | sending through SMSOnlineGH (`SmsOnlineGh.php`), test mode (`LogGateway.php`), text length (`SmsText.php`) |
+| `app/Console/Commands/SendBirthdayTexts.php` | the birthday texts, run by the scheduler in `routes/console.php` |
+| `app/Support/Relatives.php` | keeps family links in step on both people |
+| `app/Support/MemberPhoto.php` | resizes photos and strips their location data |
+| `app/Support/PhoneNumber.php` | reads phone numbers typed any way, for sign-in and members |
+| `app/Support/GatheringId.php` | makes an attendance list's id from its name and date (the same as `resources/js/attendance.js`) |
+| `routes/api.php` | the JSON endpoints (under `/api`) |
+| `resources/js/pages/` | the screens |
+| `resources/js/sync.js` | offline queue and sync |
+| `resources/js/attendance.js`, `attendance-report.js` | taking attendance offline, and who hasn't been seen lately |
+| `resources/js/sms.js`, `messages.js` | text length on the phone (the same rules as `SmsText.php`), and the text message requests |
+| `resources/js/relatives.js`, `grouping.js` | family words, and the ways to group the list |
+| `resources/css/app.css` | colours (light and dark), type, the background and the pebble shapes |
+| `resources/js/theme.js` | the Automatic / Light / Dark setting |
+| `resources/images/` | the logo, as used inside the app |
+| `public/sw.js` | service worker |
+
+Note: `laravel/pint` was removed from the dev dependencies because its current version needs PHP 8.3 and XAMPP ships 8.2.

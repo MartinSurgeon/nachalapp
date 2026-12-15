@@ -1,0 +1,449 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import Icon from '../components/Icon.vue';
+import Sheet from '../components/Sheet.vue';
+import SyncBadge from '../components/SyncBadge.vue';
+import { auth } from '../auth';
+import { errorMessage, isNetworkError } from '../api';
+import { addWorker, listWorkers, newCode, removeWorker, updateWorker } from '../workers';
+import { toast } from '../toast';
+import { goBack } from '../util';
+
+/*
+  Administrators decide who can sign in. Adding a worker gives a one-time code
+  to pass on; the worker signs in with their number and the code, then picks a password.
+  Every worker can look people up; switches give each one more to do.
+*/
+const router = useRouter();
+
+const workers = ref(null);
+const permissionOptions = ref([]);
+const loadError = ref('');
+
+async function load() {
+    loadError.value = '';
+    try {
+        const data = await listWorkers();
+        permissionOptions.value = data.permissions ?? [];
+        workers.value = data.workers;
+    } catch (e) {
+        loadError.value = isNetworkError(e)
+            ? 'Connect to the internet to see and add workers.'
+            : errorMessage(e, "The list of workers didn't load. Try again in a moment.");
+    }
+}
+onMounted(load);
+
+const admins = computed(() => (workers.value ?? []).filter((w) => w.role === 'admin'));
+const others = computed(() => (workers.value ?? []).filter((w) => w.role !== 'admin'));
+
+function initials(name) {
+    return name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0].toUpperCase())
+        .join('');
+}
+
+function firstName(worker) {
+    return worker.name.split(' ')[0];
+}
+
+function joinList(items) {
+    return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+// For the list: what each worker can do besides looking people up.
+const DOES = { take_attendance: 'takes attendance', edit_members: 'adds and edits members', send_messages: 'sends texts' };
+
+function abilities(worker) {
+    const list = (worker.permissions ?? []).map((key) => DOES[key]).filter(Boolean);
+    return list.length ? `Also ${joinList(list)}` : 'Looks people up only';
+}
+
+const defaultPermissions = () => permissionOptions.value.filter((p) => p.default).map((p) => p.key);
+
+// Adding
+
+const adding = ref(false);
+const form = reactive({ name: '', phone: '', role: 'worker', permissions: [] });
+const formErrors = ref({});
+const busy = ref(false);
+
+function openAdd() {
+    Object.assign(form, { name: '', phone: '', role: 'worker', permissions: defaultPermissions() });
+    formErrors.value = {};
+    adding.value = true;
+}
+
+function toggleFormPermission(key) {
+    form.permissions = form.permissions.includes(key) ? form.permissions.filter((k) => k !== key) : [...form.permissions, key];
+}
+
+function serverErrors(e, fallback) {
+    if (isNetworkError(e)) return { form: "You're offline. Connect to the internet and try again." };
+    if (e.response?.status === 422) {
+        return Object.fromEntries(Object.entries(e.response.data.errors ?? {}).map(([k, list]) => [k, list[0]]));
+    }
+    return { form: errorMessage(e, fallback) };
+}
+
+async function submitAdd() {
+    formErrors.value = {};
+    if (!form.name.trim()) formErrors.value.name = 'Enter their name.';
+    if (!form.phone.trim()) formErrors.value.phone = 'Enter their phone number.';
+    if (Object.keys(formErrors.value).length) return;
+
+    busy.value = true;
+    try {
+        const { worker, code } = await addWorker({ ...form, name: form.name.trim(), phone: form.phone.trim() });
+        workers.value = [...workers.value, worker].sort((a, b) => a.name.localeCompare(b.name));
+        adding.value = false;
+        showCode(worker, code, true);
+    } catch (e) {
+        formErrors.value = serverErrors(e, "Adding them failed because of a server problem. Try again in a moment.");
+    } finally {
+        busy.value = false;
+    }
+}
+
+// The one-time code, shown once
+
+const issued = ref(null); // { worker, code, isNew }
+
+function showCode(worker, code, isNew) {
+    issued.value = { worker, code, isNew };
+}
+
+const spacedCode = computed(() => (issued.value ? `${issued.value.code.slice(0, 3)} ${issued.value.code.slice(3)}` : ''));
+
+const smsLink = computed(() => {
+    if (!issued.value) return '';
+    const { worker, code } = issued.value;
+    const text = `Nachal: open ${window.location.origin} and sign in with your phone number and the code ${code}. Then choose your own password. The code works once.`;
+    return `sms:${worker.phone}?body=${encodeURIComponent(text)}`;
+});
+
+async function copyCode() {
+    try {
+        await navigator.clipboard.writeText(issued.value.code);
+        toast('Code copied.');
+    } catch {
+        toast("This phone didn't allow copying. Read the code out or send it by text.");
+    }
+}
+
+// One worker's options
+
+const selected = ref(null);
+const confirmingRemove = ref(false);
+const actionError = ref('');
+
+function open(worker) {
+    selected.value = worker;
+    confirmingRemove.value = false;
+    actionError.value = '';
+}
+
+function replace(worker) {
+    workers.value = workers.value.map((w) => (w.id === worker.id ? worker : w));
+}
+
+async function changeRole(role) {
+    busy.value = true;
+    actionError.value = '';
+    try {
+        const worker = await updateWorker(selected.value.id, { role });
+        replace(worker);
+        selected.value = null;
+        toast(role === 'admin' ? `${firstName(worker)} is now an administrator.` : `${firstName(worker)} is now a worker.`);
+    } catch (e) {
+        actionError.value = Object.values(serverErrors(e, "That didn't save. Try again in a moment."))[0];
+    } finally {
+        busy.value = false;
+    }
+}
+
+// Each switch saves as soon as it's flipped. One at a time, so the saves can't cross.
+async function togglePermission(option) {
+    const worker = selected.value;
+    const had = worker.permissions.includes(option.key);
+    const permissions = had ? worker.permissions.filter((k) => k !== option.key) : [...worker.permissions, option.key];
+    selected.value = { ...worker, permissions };
+    busy.value = true;
+    actionError.value = '';
+    try {
+        const saved = await updateWorker(worker.id, { permissions });
+        replace(saved);
+        if (selected.value?.id === saved.id) selected.value = saved;
+        const what = option.label.charAt(0).toLowerCase() + option.label.slice(1);
+        toast(had ? `${firstName(saved)} can no longer ${what}.` : `${firstName(saved)} can now ${what}.`);
+    } catch (e) {
+        if (selected.value?.id === worker.id) selected.value = worker;
+        actionError.value = Object.values(serverErrors(e, "That didn't save. Try again in a moment."))[0];
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function resetCode() {
+    busy.value = true;
+    actionError.value = '';
+    try {
+        const { worker, code } = await newCode(selected.value.id);
+        replace(worker);
+        selected.value = null;
+        showCode(worker, code, false);
+    } catch (e) {
+        actionError.value = Object.values(serverErrors(e, "A new code couldn't be made. Try again in a moment."))[0];
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function remove() {
+    busy.value = true;
+    actionError.value = '';
+    try {
+        await removeWorker(selected.value.id);
+        const name = firstName(selected.value);
+        workers.value = workers.value.filter((w) => w.id !== selected.value.id);
+        selected.value = null;
+        toast(`${name} can no longer sign in.`);
+    } catch (e) {
+        actionError.value = Object.values(serverErrors(e, "That didn't work. Try again in a moment."))[0];
+    } finally {
+        busy.value = false;
+    }
+}
+
+const isMe = (worker) => worker?.id === auth.user?.id;
+</script>
+
+<template>
+    <main class="page">
+        <div class="-ml-3 flex min-h-12 items-center justify-between">
+            <button type="button" class="btn-icon" @click="goBack(router, '/account')">
+                <Icon name="back" class="size-6" />
+                <span class="sr-only">Back</span>
+            </button>
+            <SyncBadge />
+        </div>
+        <h1 class="mt-2 text-title font-bold tracking-tight">Workers</h1>
+        <p class="mt-2 text-ink-soft">Only these phone numbers can sign in to Nachal.</p>
+
+        <button type="button" class="btn btn-primary mt-6" :disabled="!workers" @click="openAdd">
+            <Icon name="worker" class="size-5" />
+            Add a worker
+        </button>
+
+        <div v-if="loadError" class="mt-8 rounded-xl bg-marigold-soft px-4 py-3 text-umber">
+            <p>{{ loadError }}</p>
+            <button type="button" class="btn btn-quiet mt-1 -ml-3 text-umber" @click="load">Try again</button>
+        </div>
+
+        <p v-else-if="!workers" class="mt-8 text-ink-soft">Loading…</p>
+
+        <template v-else>
+            <section v-for="group in [{ title: 'Administrators', list: admins, note: 'Can do everything, including adding workers and deleting people.' }, { title: 'Workers', list: others, note: 'Look people up, plus whatever you switch on for each one.' }]" :key="group.title" class="mt-9">
+                <h2 class="text-section font-bold">{{ group.title }} <span class="font-normal text-ink-soft">{{ group.list.length }}</span></h2>
+                <p class="mt-0.5 text-meta text-ink-soft">{{ group.note }}</p>
+                <p v-if="!group.list.length" class="mt-3 text-ink-soft">No one yet.</p>
+                <ul class="mt-2 divide-y divide-line">
+                    <li v-for="worker in group.list" :key="worker.id">
+                        <button type="button" class="flex w-full items-center gap-4 py-3 text-left active:bg-brand-soft/60" @click="open(worker)">
+                            <span class="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-[0.9375rem] font-bold text-brand">
+                                {{ initials(worker.name) }}
+                            </span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-name font-semibold">
+                                    {{ worker.name }}<span v-if="isMe(worker)" class="font-normal text-ink-soft"> (you)</span>
+                                </span>
+                                <span class="block text-meta text-ink-soft">{{ worker.phone_display ?? worker.phone }}</span>
+                                <span v-if="worker.role !== 'admin'" class="block text-meta text-ink-soft">{{ abilities(worker) }}</span>
+                                <span v-if="!worker.has_signed_in" class="mt-0.5 block text-meta font-medium text-umber">
+                                    Hasn't chosen a password yet
+                                </span>
+                            </span>
+                            <Icon name="chevron" class="size-5 shrink-0 text-ink-soft" />
+                        </button>
+                    </li>
+                </ul>
+            </section>
+        </template>
+
+        <!-- Add a worker -->
+        <Sheet :open="adding" title="Add a worker" @close="adding = false">
+            <form class="mt-5 space-y-5" novalidate @submit.prevent="submitAdd">
+                <div>
+                    <label for="worker-name" class="field-label">Name</label>
+                    <input
+                        id="worker-name"
+                        v-model="form.name"
+                        type="text"
+                        autocomplete="off"
+                        autocapitalize="words"
+                        class="field-input"
+                        :aria-invalid="Boolean(formErrors.name)"
+                    />
+                    <p v-if="formErrors.name" class="field-error">{{ formErrors.name }}</p>
+                </div>
+                <div>
+                    <label for="worker-phone" class="field-label">Phone number</label>
+                    <input
+                        id="worker-phone"
+                        v-model="form.phone"
+                        type="tel"
+                        inputmode="tel"
+                        autocomplete="off"
+                        class="field-input"
+                        :aria-invalid="Boolean(formErrors.phone)"
+                        aria-describedby="worker-phone-hint"
+                    />
+                    <p v-if="formErrors.phone" class="field-error">{{ formErrors.phone }}</p>
+                    <p v-else id="worker-phone-hint" class="field-hint">The number they'll sign in with.</p>
+                </div>
+                <fieldset>
+                    <legend class="field-label">Role</legend>
+                    <div class="grid gap-2">
+                        <label class="choice justify-start px-4 py-3 text-left">
+                            <input v-model="form.role" type="radio" value="worker" class="sr-only" />
+                            <span>
+                                <span class="block font-semibold">Worker</span>
+                                <span class="block text-meta font-normal opacity-80">Looks people up, plus what you switch on below</span>
+                            </span>
+                        </label>
+                        <label class="choice justify-start px-4 py-3 text-left">
+                            <input v-model="form.role" type="radio" value="admin" class="sr-only" />
+                            <span>
+                                <span class="block font-semibold">Administrator</span>
+                                <span class="block text-meta font-normal opacity-80">Can do everything, including adding workers</span>
+                            </span>
+                        </label>
+                    </div>
+                </fieldset>
+                <fieldset v-if="form.role === 'worker' && permissionOptions.length">
+                    <legend class="field-label">What they can do</legend>
+                    <div class="divide-y divide-line border-y border-line">
+                        <button
+                            v-for="option in permissionOptions"
+                            :key="option.key"
+                            type="button"
+                            role="switch"
+                            :aria-checked="form.permissions.includes(option.key)"
+                            class="flex w-full items-center gap-4 py-3 text-left"
+                            @click="toggleFormPermission(option.key)"
+                        >
+                            <span class="min-w-0 flex-1">
+                                <span class="block font-semibold">{{ option.label }}</span>
+                                <span class="block text-meta text-ink-soft">{{ option.hint }}</span>
+                            </span>
+                            <span class="switch" aria-hidden="true" />
+                        </button>
+                    </div>
+                </fieldset>
+
+                <p v-if="formErrors.form" role="alert" class="font-medium text-danger">{{ formErrors.form }}</p>
+
+                <div class="grid gap-3 pt-1">
+                    <button type="submit" class="btn btn-primary" :disabled="busy">{{ busy ? 'Adding…' : 'Add and get their code' }}</button>
+                    <button type="button" class="btn btn-outline" @click="adding = false">Cancel</button>
+                </div>
+            </form>
+        </Sheet>
+
+        <!-- The code, shown once -->
+        <Sheet :open="Boolean(issued)" :title="issued ? (issued.isNew ? `${firstName(issued.worker)} is added` : `New code for ${firstName(issued.worker)}`) : ''" @close="issued = null">
+            <template v-if="issued">
+                <p class="mt-2 text-ink-soft">
+                    Give {{ firstName(issued.worker) }} this code. They sign in with
+                    <span class="font-semibold text-ink">{{ issued.worker.phone_display }}</span>
+                    and the code, then choose their own password.
+                </p>
+                <p class="mt-5 rounded-2xl bg-brand-soft py-5 text-center text-[2.5rem] leading-none font-bold tracking-[0.12em] text-brand tabular-nums" aria-label="Sign-in code">
+                    {{ spacedCode }}
+                </p>
+                <p class="mt-3 text-meta text-ink-soft">It works once. You won't see it again after you close this, but you can make a new one.</p>
+                <div class="mt-6 grid gap-3">
+                    <a :href="smsLink" class="btn btn-primary">
+                        <Icon name="phone" class="size-5" />
+                        Send it by text message
+                    </a>
+                    <button type="button" class="btn btn-outline" @click="copyCode">Copy code</button>
+                    <button type="button" class="btn btn-quiet" @click="issued = null">Done</button>
+                </div>
+            </template>
+        </Sheet>
+
+        <!-- One worker -->
+        <Sheet :open="Boolean(selected)" :title="selected?.name ?? ''" @close="selected = null">
+            <template v-if="selected">
+                <p class="mt-1 text-ink-soft">
+                    {{ selected.phone_display ?? selected.phone }}, {{ selected.role === 'admin' ? 'administrator' : 'worker' }}
+                </p>
+
+                <p v-if="isMe(selected)" class="mt-5">
+                    This is you. Change your password from the Account page.
+                </p>
+
+                <template v-else-if="!confirmingRemove">
+                    <section v-if="selected.role !== 'admin' && permissionOptions.length" class="mt-5" aria-labelledby="worker-can-heading">
+                        <h3 id="worker-can-heading" class="font-bold">What {{ firstName(selected) }} can do</h3>
+                        <p class="text-meta text-ink-soft">Everyone who signs in can look people up. Changes reach their phone at its next sync.</p>
+                        <div class="mt-2 divide-y divide-line border-y border-line">
+                            <button
+                                v-for="option in permissionOptions"
+                                :key="option.key"
+                                type="button"
+                                role="switch"
+                                :aria-checked="selected.permissions.includes(option.key)"
+                                :disabled="busy"
+                                class="flex w-full items-center gap-4 py-3 text-left disabled:cursor-wait"
+                                @click="togglePermission(option)"
+                            >
+                                <span class="min-w-0 flex-1">
+                                    <span class="block font-semibold">{{ option.label }}</span>
+                                    <span class="block text-meta text-ink-soft">{{ option.hint }}</span>
+                                </span>
+                                <span class="switch" aria-hidden="true" />
+                            </button>
+                        </div>
+                    </section>
+                    <p v-else-if="selected.role === 'admin'" class="mt-5 text-ink-soft">Administrators can do everything.</p>
+
+                    <div class="mt-6 grid gap-3">
+                        <button v-if="selected.role === 'admin'" type="button" class="btn btn-outline" :disabled="busy" @click="changeRole('worker')">
+                            Make a worker
+                        </button>
+                        <button v-else type="button" class="btn btn-outline" :disabled="busy" @click="changeRole('admin')">
+                            Make an administrator
+                        </button>
+                        <button type="button" class="btn btn-outline" :disabled="busy" @click="resetCode">
+                            <Icon name="key" class="size-5" />
+                            Give a new sign-in code
+                        </button>
+                        <button type="button" class="btn btn-danger-quiet" :disabled="busy" @click="confirmingRemove = true">
+                            Remove their access
+                        </button>
+                    </div>
+                    <p class="mt-3 text-meta text-ink-soft">A new code is how someone gets back in after forgetting their password. Their old password stops working.</p>
+                </template>
+
+                <template v-else>
+                    <p class="mt-5">
+                        {{ firstName(selected) }} will be signed out on every phone and can't sign in again unless you add their number back.
+                        The directory isn't changed.
+                    </p>
+                    <div class="mt-6 grid gap-3">
+                        <button type="button" class="btn btn-danger" :disabled="busy" @click="remove">Remove {{ firstName(selected) }}</button>
+                        <button type="button" class="btn btn-outline" @click="confirmingRemove = false">Keep {{ firstName(selected) }}</button>
+                    </div>
+                </template>
+
+                <p v-if="actionError" role="alert" class="mt-4 font-medium text-danger">{{ actionError }}</p>
+            </template>
+        </Sheet>
+    </main>
+</template>

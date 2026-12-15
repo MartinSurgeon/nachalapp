@@ -1,0 +1,117 @@
+import { db, getMeta } from './db';
+import { requestSync } from './sync';
+import { uuid } from './util';
+import { DEFAULT_RELATIVES, inverseOf } from './relatives';
+
+const FIELDS = ['first_name', 'last_name', 'gender', 'date_of_birth', 'location', 'phone', 'email'];
+
+/**
+ * Save a member on this device straight away, and queue the change for upload.
+ * Works the same online and offline; returns the member's id.
+ *
+ * @param {object} input   the form fields (with id when editing), ministry_ids and relatives
+ * @param {object} changes { photo: Blob|null, removePhoto: boolean, relativesChanged: boolean }
+ */
+export async function saveMember(input, { photo = null, removePhoto = false, relativesChanged = false } = {}) {
+    const id = input.id || uuid();
+    const now = new Date().toISOString();
+    const kinds = (await getMeta('options'))?.relatives ?? DEFAULT_RELATIVES;
+
+    const data = {
+        ministry_ids: [...(input.ministry_ids ?? [])].map(Number),
+        relatives: (input.relatives ?? [])
+            .filter((link) => link.member_id && link.member_id !== id)
+            .map(({ member_id, kind }) => ({ member_id, kind })),
+    };
+    for (const key of FIELDS) {
+        const value = typeof input[key] === 'string' ? input[key].trim() : input[key];
+        data[key] = value === '' || value === undefined ? null : value;
+    }
+
+    await db.transaction('rw', db.members, db.outbox, db.photos, async () => {
+        const existing = await db.members.get(id);
+
+        // Merge with any earlier unsent edit of this person, so only one upload is needed.
+        const earlier = await db.outbox
+            .where('member_id')
+            .equals(id)
+            .filter((op) => op.type === 'upsert')
+            .toArray();
+
+        let hasPhoto = Boolean(photo);
+        let remove = removePhoto;
+        if (!photo && !removePhoto) {
+            hasPhoto = earlier.some((op) => op.has_photo);
+            remove = !hasPhoto && earlier.some((op) => op.remove_photo);
+        }
+        const sendRelatives = relativesChanged || earlier.some((op) => op.relatives_changed);
+        await db.outbox.bulkDelete(earlier.map((op) => op.seq));
+
+        if (photo) {
+            await db.photos.put({ member_id: id, blob: photo, saved_at: now });
+        } else if (removePhoto) {
+            await db.photos.delete(id);
+        }
+
+        await db.outbox.add({
+            type: 'upsert',
+            member_id: id,
+            data,
+            has_photo: hasPhoto,
+            remove_photo: remove,
+            relatives_changed: sendRelatives,
+            queued_at: now,
+        });
+
+        await db.members.put({
+            ...(existing ?? {}),
+            ...data,
+            id,
+            photo_url: removePhoto ? null : (existing?.photo_url ?? null),
+            created_at: existing?.created_at ?? now,
+            updated_at: now,
+            deleted_at: null,
+            _pending: true,
+        });
+
+        // Show the link on the other person too, straight away. The server does the
+        // same when the change uploads, and sends their updated record back.
+        if (relativesChanged) {
+            const before = existing?.relatives ?? [];
+            const affected = new Set([...before, ...data.relatives].map((link) => link.member_id));
+            for (const relativeId of affected) {
+                const link = data.relatives.find((l) => l.member_id === relativeId);
+                await mirrorLink(relativeId, id, link ? inverseOf(link.kind, kinds) : null);
+            }
+        }
+    });
+
+    requestSync();
+    return id;
+}
+
+/** Remove a member on this device and queue the deletion for upload. */
+export async function deleteMember(id) {
+    await db.transaction('rw', db.members, db.outbox, db.photos, async () => {
+        const member = await db.members.get(id);
+        const earlier = await db.outbox.where('member_id').equals(id).primaryKeys();
+        await db.outbox.bulkDelete(earlier);
+        await db.photos.delete(id);
+        await db.members.delete(id);
+        for (const link of member?.relatives ?? []) {
+            await mirrorLink(link.member_id, id, null);
+        }
+        await db.outbox.add({ type: 'delete', member_id: id, queued_at: new Date().toISOString() });
+    });
+
+    requestSync();
+}
+
+/** Set (or with kind null, remove) what memberId is to relativeId, on relativeId's local record. */
+async function mirrorLink(relativeId, memberId, kind) {
+    const relative = await db.members.get(relativeId);
+    if (!relative) return;
+    const links = (relative.relatives ?? []).filter((l) => l.member_id !== memberId);
+    if (kind) links.push({ member_id: memberId, kind });
+    await db.members.update(relativeId, { relatives: links });
+}

@@ -1,0 +1,375 @@
+@import 'tailwindcss';
+
+@source '../**/*.blade.php';
+@source '../**/*.js';
+@source '../**/*.vue';
+
+/* dark:… utilities follow the app's own setting (resources/js/theme.js), not only the phone's. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+  Nachal Cathedral. The purple and the arch come from the church logo; gold
+  is kept for birthdays and for people who are missed. Sora throughout;
+  people's photos sit in pebbles (nachal means stream). The page is a flat,
+  softly tinted colour with a fine grain, like good paper.
+
+  Light by default; :root[data-theme='dark'] below swaps every colour, so the
+  utilities (bg-paper, text-ink…) work in both. resources/js/theme.js sets it.
+*/
+@theme {
+    --font-sans: 'Sora Variable', ui-sans-serif, system-ui, sans-serif;
+
+    --color-canvas: #f4eff4;
+    --color-paper: #ffffff;
+    --color-ink: #23162b;
+    --color-ink-soft: #5e5067;
+    --color-line: #e1d6e6;
+    --color-brand: #7b1288;
+    --color-brand-deep: #5c0c66;
+    --color-brand-soft: #ecd5f1;
+    --color-on-brand: #ffffff;
+    --color-marigold: #e3a32b;
+    --color-marigold-soft: #f8ebcc;
+    --color-umber: #6f5214;
+    --color-slate: #3a5368;
+    --color-slate-soft: #dfe6ee;
+    --color-rose: #8c2f4f;
+    --color-rose-soft: #f6e0e7;
+    --color-danger: #b4372f;
+    --color-danger-soft: #f5dedb;
+    --color-on-danger: #ffffff;
+    --color-scrim: rgb(35 22 43 / 0.45);
+    --color-placeholder: #8a7d92;
+    --color-switch-off: #8f8296;
+
+    /* Sora is wide, so sizes run a step smaller than a narrower face would. */
+    --text-meta: 0.875rem;
+    --text-meta--line-height: 1.45;
+    --text-body: 1rem;
+    --text-body--line-height: 1.55;
+    --text-name: 1.0625rem;
+    --text-name--line-height: 1.3;
+    --text-section: 1.1875rem;
+    --text-section--line-height: 1.3;
+    --text-title: 1.75rem;
+    --text-title--line-height: 1.15;
+    --text-display: 2.125rem;
+    --text-display--line-height: 1.1;
+}
+
+@layer base {
+    :root {
+        color-scheme: light;
+        /* The grain over the page colour: dark specks by day, light ones at night. */
+        --grain: rgb(60 30 70 / 0.09);
+        --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235e5067' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    }
+
+    /* Dark: deep aubergine rather than black, with the logo purple lifted so it reads on it. */
+    :root[data-theme='dark'] {
+        color-scheme: dark;
+        --color-canvas: #151016;
+        --color-paper: #211726;
+        --color-ink: #f2ebf5;
+        --color-ink-soft: #b6a8bf;
+        --color-line: #3b2e44;
+        --color-brand: #d38ae2;
+        --color-brand-deep: #bf6fd0;
+        --color-brand-soft: #3a2142;
+        --color-on-brand: #2b0a33;
+        --color-marigold-soft: #3a2d14;
+        --color-umber: #f1cf86;
+        --color-slate: #a9c3d8;
+        --color-slate-soft: #1f2d39;
+        --color-rose: #f0a6bf;
+        --color-rose-soft: #3b1d2a;
+        --color-danger: #f2928a;
+        --color-danger-soft: #3d1a19;
+        --color-on-danger: #3d0f0c;
+        --color-scrim: rgb(0 0 0 / 0.6);
+        --color-placeholder: #8d7f97;
+        --color-switch-off: #5c4f66;
+
+        --grain: rgb(255 240 255 / 0.07);
+        --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b6a8bf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    }
+
+    html {
+        background: var(--color-canvas);
+        -webkit-tap-highlight-color: transparent;
+        -webkit-text-size-adjust: 100%;
+    }
+
+    /*
+      The grain: a tiled noise image used as a mask over one flat colour, so it
+      follows light and dark. It stays put while the page scrolls, sits behind
+      everything (z-index -1 on a transparent body) and never takes taps.
+    */
+    body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: var(--grain);
+        -webkit-mask: url('../images/grain.svg') 0 0 / 240px 240px repeat;
+        mask: url('../images/grain.svg') 0 0 / 240px 240px repeat;
+    }
+
+    body {
+        font-family: var(--font-sans);
+        font-size: var(--text-body);
+        line-height: 1.55;
+        color: var(--color-ink);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 2px;
+    }
+
+    input,
+    select,
+    textarea,
+    button {
+        font: inherit;
+        color: inherit;
+    }
+
+    button,
+    [role='button'],
+    label[for] {
+        cursor: pointer;
+    }
+}
+
+@layer components {
+    .page {
+        width: 100%;
+        max-width: 40rem;
+        margin-inline: auto;
+        padding: calc(env(safe-area-inset-top) + 0.75rem) 1.25rem calc(7.5rem + env(safe-area-inset-bottom));
+    }
+
+    /* Pebbles: each person's photo gets one of four stone outlines. */
+    .pebble-0 { border-radius: 41% 59% 46% 54% / 59% 43% 57% 41%; }
+    .pebble-1 { border-radius: 57% 43% 59% 41% / 43% 57% 43% 57%; }
+    .pebble-2 { border-radius: 39% 61% 53% 47% / 54% 39% 61% 46%; }
+    .pebble-3 { border-radius: 55% 45% 39% 61% / 44% 59% 41% 56%; }
+
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 3rem;
+        padding: 0 1.375rem;
+        border-radius: 999px;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: background-color 120ms, opacity 120ms;
+    }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn-primary { background: var(--color-brand); color: var(--color-on-brand); }
+    .btn-primary:not(:disabled):active { background: var(--color-brand-deep); }
+    .btn-outline { background: var(--color-paper); color: var(--color-ink); box-shadow: inset 0 0 0 1.5px var(--color-line); }
+    .btn-outline:not(:disabled):active { background: var(--color-brand-soft); }
+    .btn-quiet { color: var(--color-brand); padding-inline: 0.75rem; }
+    .btn-quiet:not(:disabled):active { background: var(--color-brand-soft); }
+    .btn-danger { background: var(--color-danger); color: var(--color-on-danger); }
+    .btn-danger-quiet { color: var(--color-danger); padding-inline: 0.75rem; }
+    label.btn:has(input:focus-visible) { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+
+    .btn-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+        min-width: 3rem;
+        min-height: 3rem;
+        border-radius: 999px;
+        color: var(--color-ink);
+    }
+    .btn-icon:active { background: var(--color-brand-soft); }
+
+    .field-label { display: block; margin-bottom: 0.375rem; font-weight: 500; }
+    .field-hint { margin-top: 0.375rem; font-size: var(--text-meta); color: var(--color-ink-soft); }
+    .field-error { margin-top: 0.375rem; font-size: var(--text-meta); font-weight: 500; color: var(--color-danger); }
+
+    .field-input {
+        display: block;
+        width: 100%;
+        min-height: 3rem;
+        padding: 0.625rem 0.875rem;
+        border: 1.5px solid var(--color-line);
+        border-radius: 0.625rem;
+        background: var(--color-paper);
+        -webkit-appearance: none;
+        appearance: none;
+    }
+    .field-input::placeholder { color: var(--color-placeholder); }
+    .field-input:focus { outline: none; border-color: var(--color-brand); box-shadow: 0 0 0 3px var(--color-brand-soft); }
+    .field-input[aria-invalid='true'] { border-color: var(--color-danger); }
+    .field-input[type='search']::-webkit-search-cancel-button { display: none; }
+    .field-select {
+        padding-right: 2.75rem;
+        background-image: var(--select-arrow);
+        background-repeat: no-repeat;
+        background-position: right 0.875rem center;
+        background-size: 1.25rem;
+    }
+
+    /* Radio choices drawn as large buttons. */
+    .choice {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 3rem;
+        border-radius: 0.625rem;
+        background: var(--color-paper);
+        box-shadow: inset 0 0 0 1.5px var(--color-line);
+        font-weight: 500;
+    }
+    .choice:has(input:checked) { background: var(--color-brand); color: var(--color-on-brand); box-shadow: none; }
+    .choice:has(input:focus-visible) { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+    .choice[aria-invalid='true'] { box-shadow: inset 0 0 0 1.5px var(--color-danger); }
+
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.5rem;
+        padding: 0 1rem;
+        border-radius: 999px;
+        background: var(--color-paper);
+        box-shadow: inset 0 0 0 1.5px var(--color-line);
+        font-weight: 500;
+        white-space: nowrap;
+    }
+    .chip[aria-pressed='true'],
+    .chip[aria-checked='true'] { background: var(--color-brand); color: var(--color-on-brand); box-shadow: none; }
+
+    /* A choice in a pop-up list, e.g. Husband / Wife when adding a relative. */
+    .option {
+        display: flex;
+        align-items: center;
+        min-height: 3.25rem;
+        padding: 0 1rem;
+        border-radius: 0.875rem;
+        background: var(--color-paper);
+        box-shadow: inset 0 0 0 1.5px var(--color-line);
+        font-weight: 600;
+        text-align: left;
+    }
+    .option:active { background: var(--color-brand-soft); box-shadow: inset 0 0 0 1.5px var(--color-brand); }
+    .option-small { min-height: 2.875rem; font-weight: 500; font-size: var(--text-meta); }
+
+    .fact {
+        display: grid;
+        grid-template-columns: 6.5rem 1fr;
+        gap: 1rem;
+        padding: 0.875rem 0;
+    }
+    .fact dt { color: var(--color-ink-soft); }
+
+    .no-scrollbar { scrollbar-width: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+
+    /* An on/off switch: drawn in a button with role="switch" and aria-checked (or that button itself). */
+    .switch {
+        position: relative;
+        flex-shrink: 0;
+        width: 3.25rem;
+        height: 2rem;
+        border-radius: 999px;
+        background: var(--color-switch-off);
+        transition: background-color 160ms ease;
+    }
+    .switch::after {
+        content: '';
+        position: absolute;
+        top: 0.25rem;
+        left: 0.25rem;
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: 999px;
+        background: #fff;
+        box-shadow: 0 1px 3px rgb(35 22 43 / 0.3);
+        transition: transform 160ms ease;
+    }
+    .switch[aria-checked='true'],
+    [aria-checked='true'] > .switch { background: var(--color-brand); }
+    .switch[aria-checked='true']::after,
+    [aria-checked='true'] > .switch::after { transform: translateX(1.25rem); }
+    :disabled > .switch,
+    .switch:disabled { opacity: 0.45; }
+
+    /*
+      A bar that stays at the top while a list scrolls under it. Clear while the
+      page is at rest, so it doesn't cut a band across the background; its
+      frosted backing fades in over the first bit of scrolling.
+    */
+    .sticky-bar {
+        background: color-mix(in oklab, var(--color-canvas) 82%, transparent);
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+    }
+    @supports (animation-timeline: scroll()) {
+        .sticky-bar {
+            background: transparent;
+            -webkit-backdrop-filter: none;
+            backdrop-filter: none;
+            animation: sticky-bar-fill linear both;
+            animation-timeline: scroll(root);
+            animation-range: 0 96px;
+        }
+    }
+
+    /* A text message as the person will see it. */
+    .bubble {
+        border-radius: 1.25rem 1.25rem 1.25rem 0.375rem;
+        background: var(--color-paper);
+        box-shadow: inset 0 0 0 1.5px var(--color-line);
+        padding: 0.75rem 1rem;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .switch,
+    .switch::after { transition: none; }
+}
+
+@keyframes sticky-bar-fill {
+    to {
+        background: color-mix(in oklab, var(--color-canvas) 82%, transparent);
+        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: blur(16px);
+    }
+}
+
+/* Sheets slide up from the bottom; toasts fade in. */
+.sheet-enter-active,
+.sheet-leave-active { transition: opacity 220ms ease; }
+.sheet-enter-active .sheet-panel,
+.sheet-leave-active .sheet-panel { transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.sheet-enter-from,
+.sheet-leave-to { opacity: 0; }
+.sheet-enter-from .sheet-panel,
+.sheet-leave-to .sheet-panel { transform: translateY(100%); }
+
+.toast-enter-active,
+.toast-leave-active { transition: opacity 200ms ease, transform 200ms ease; }
+.toast-enter-from,
+.toast-leave-to { opacity: 0; transform: translateY(0.5rem); }
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

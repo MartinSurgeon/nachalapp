@@ -1,0 +1,47 @@
+<script setup>
+import { nextTick, ref, useId, watch } from 'vue';
+
+const props = defineProps({
+    open: { type: Boolean, default: false },
+    title: { type: String, required: true },
+});
+const emit = defineEmits(['close']);
+
+const id = useId();
+const panel = ref(null);
+let returnFocus = null;
+
+watch(
+    () => props.open,
+    async (open) => {
+        if (open) {
+            returnFocus = document.activeElement;
+            await nextTick();
+            panel.value?.focus();
+        } else {
+            returnFocus?.focus?.();
+        }
+    },
+);
+</script>
+
+<template>
+    <Teleport to="body">
+        <Transition name="sheet" :duration="260">
+            <div v-if="open" class="fixed inset-0 z-50 flex items-end justify-center" @keydown.esc="emit('close')">
+                <div class="absolute inset-0 bg-scrim" @click="emit('close')" />
+                <div
+                    ref="panel"
+                    role="dialog"
+                    aria-modal="true"
+                    :aria-labelledby="id"
+                    tabindex="-1"
+                    class="sheet-panel relative w-full max-w-lg rounded-t-[1.75rem] bg-paper px-6 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] outline-none"
+                >
+                    <h2 :id="id" class="text-section font-bold">{{ title }}</h2>
+                    <slot />
+                </div>
+            </div>
+        </Transition>
+    </Teleport>
+</template>

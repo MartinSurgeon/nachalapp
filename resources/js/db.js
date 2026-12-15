@@ -1,0 +1,44 @@
+import Dexie from 'dexie';
+
+/*
+  The copy of the directory kept on this device (IndexedDB), so the app
+  works without internet.
+
+  members     people, as the server sends them, plus _pending while a local change is unsent
+  ministries  the ministry list
+  outbox      changes made on this device, waiting to upload, in order
+  photos      photos chosen on this device that have not uploaded yet
+  meta        last sync time, form options, rejected changes
+  gatherings  attendance lists: one service or meeting on one day, with present_ids
+*/
+export const db = new Dexie('nachal');
+
+db.version(1).stores({
+    members: 'id, first_name, *ministry_ids',
+    ministries: 'id, name',
+    outbox: '++seq, member_id',
+    photos: 'member_id',
+    meta: 'key',
+});
+
+// Attendance. present_ids is indexed so a person's attendance can be looked up quickly.
+db.version(2).stores({
+    outbox: '++seq, member_id, gathering_id',
+    gatherings: 'id, held_on, *present_ids',
+});
+
+export async function getMeta(key) {
+    return (await db.meta.get(key))?.value;
+}
+
+export function setMeta(key, value) {
+    return db.meta.put({ key, value });
+}
+
+/** Removes everything this device holds: used when signing out. */
+export async function wipeLocalData() {
+    await db.transaction('rw', db.tables, () => Promise.all(db.tables.map((table) => table.clear())));
+    if ('caches' in window) {
+        await caches.delete('nachal-photos').catch(() => {});
+    }
+}

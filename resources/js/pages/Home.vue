@@ -1,0 +1,153 @@
+<script setup>
+import { computed } from 'vue';
+import Icon from '../components/Icon.vue';
+import Logo from '../components/Logo.vue';
+import MemberPhoto from '../components/MemberPhoto.vue';
+import NotSeenCard from '../components/NotSeenCard.vue';
+import SyncBadge from '../components/SyncBadge.vue';
+import { notSeenLately } from '../attendance-report';
+import { can } from '../auth';
+import { db } from '../db';
+import { useLiveQuery } from '../live';
+import { useOptions } from '../options';
+import { syncState } from '../sync';
+import { fullName, monthName, parseDate, people, todayYmd, weekday } from '../util';
+
+const options = useOptions();
+const members = useLiveQuery(() => db.members.toArray());
+const ministries = useLiveQuery(() => db.ministries.toArray());
+const gatherings = useLiveQuery(() => db.gatherings.toArray());
+
+// The reminder about people who have stopped coming, so it isn't only on the Attendance tab.
+const weeks = computed(() => options.value.missing_after_weeks ?? 3);
+const notSeen = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, todayYmd()));
+
+const now = new Date();
+const year = now.getFullYear();
+const month = now.getMonth() + 1;
+const today = now.getDate();
+const thisMonth = monthName(month - 1);
+
+const downloading = computed(() => syncState.syncing && !syncState.lastSync);
+
+const summary = computed(() => {
+    const count = members.value?.length ?? 0;
+    const groups = ministries.value?.length ?? 0;
+    const serving = groups === 1 ? '1 ministry' : `${groups} ministries`;
+    return `${people(count)} in the directory, serving in ${serving}.`;
+});
+
+const birthdays = computed(() =>
+    (members.value ?? [])
+        .map((member) => ({ member, date: parseDate(member.date_of_birth) }))
+        .filter(({ date }) => date && date.m === month)
+        .map(({ member, date }) => ({
+            member,
+            day: date.d,
+            turns: year - date.y,
+            isToday: date.d === today,
+            past: date.d < today,
+        }))
+        .sort((a, b) => a.day - b.day || fullName(a.member).localeCompare(fullName(b.member))),
+);
+
+// Today's and upcoming birthdays come first; ones already past this month follow.
+const upcoming = computed(() => birthdays.value.filter((b) => !b.past));
+const earlier = computed(() => birthdays.value.filter((b) => b.past));
+
+function birthdayText(b) {
+    if (b.isToday) return `Turns ${b.turns} today`;
+    return `Turns ${b.turns} on ${weekday(year, month, b.day)} ${b.day} ${thisMonth}`;
+}
+
+function ordinal(day) {
+    if (day % 100 >= 11 && day % 100 <= 13) return 'th';
+    return { 1: 'st', 2: 'nd', 3: 'rd' }[day % 10] ?? 'th';
+}
+
+const recent = computed(() =>
+    [...(members.value ?? [])].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? '')).slice(0, 4),
+);
+</script>
+
+<template>
+    <main class="page">
+        <header class="flex min-h-12 items-center justify-between pb-6">
+            <div class="flex items-center gap-2.5">
+                <Logo class="size-9" />
+                <span class="text-section font-bold">Nachal</span>
+            </div>
+            <SyncBadge />
+        </header>
+
+        <template v-if="members !== undefined">
+            <p class="max-w-[22ch] text-[1.875rem] leading-[1.15] font-medium">
+                <template v-if="members.length">{{ summary }}</template>
+                <template v-else-if="downloading">Downloading the directory…</template>
+                <template v-else>No one is in the directory yet.</template>
+            </p>
+            <RouterLink v-if="!members.length && !downloading && can('edit_members')" to="/members/new" class="btn btn-primary mt-6">
+                <Icon name="plus" class="size-5" />
+                Add the first member
+            </RouterLink>
+            <RouterLink v-if="members.length && can('send_messages')" to="/messages/new" class="btn btn-outline mt-6">
+                <Icon name="message" class="size-5" />
+                Send a text message
+            </RouterLink>
+
+            <NotSeenCard v-if="notSeen.length" :list="notSeen" :weeks="weeks" class="mt-8" />
+
+            <section v-if="members.length" class="mt-10" aria-labelledby="birthdays-heading">
+                <h2 id="birthdays-heading" class="flex items-center gap-2 text-section font-bold">
+                    <Icon name="cake" class="size-6 text-umber" />
+                    Birthdays in {{ thisMonth }}
+                </h2>
+                <p v-if="!birthdays.length" class="mt-2 text-ink-soft">No birthdays in {{ thisMonth }}.</p>
+                <p v-else-if="!upcoming.length" class="mt-2 text-ink-soft">No more birthdays this month.</p>
+                <ul v-if="upcoming.length" class="mt-2">
+                    <li v-for="b in upcoming" :key="b.member.id">
+                        <RouterLink :to="`/members/${b.member.id}`" class="flex items-center gap-4 py-2.5">
+                            <MemberPhoto :member="b.member" :size="48" :celebrate="b.isToday" />
+                            <div class="min-w-0">
+                                <p class="truncate text-name font-semibold">{{ fullName(b.member) }}</p>
+                                <p class="text-meta" :class="b.isToday ? 'font-bold text-umber' : 'text-ink-soft'">
+                                    {{ birthdayText(b) }}
+                                </p>
+                            </div>
+                        </RouterLink>
+                    </li>
+                </ul>
+                <template v-if="earlier.length">
+                    <h3 class="mt-5 border-b border-line pb-1 text-meta font-medium text-ink-soft">Earlier in {{ thisMonth }}</h3>
+                    <ul class="mt-1">
+                        <li v-for="b in earlier" :key="b.member.id">
+                            <RouterLink :to="`/members/${b.member.id}`" class="flex items-center gap-3 py-2">
+                                <MemberPhoto :member="b.member" :size="36" />
+                                <p class="min-w-0 flex-1 truncate">{{ fullName(b.member) }}</p>
+                                <p class="shrink-0 text-meta text-ink-soft">Turned {{ b.turns }} on the {{ b.day }}{{ ordinal(b.day) }}</p>
+                            </RouterLink>
+                        </li>
+                    </ul>
+                </template>
+            </section>
+
+            <section v-if="members.length" class="mt-10" aria-labelledby="recent-heading">
+                <div class="flex items-baseline justify-between">
+                    <h2 id="recent-heading" class="text-section font-bold">Recently added</h2>
+                    <RouterLink to="/members" class="btn-quiet -mr-3 inline-flex min-h-11 items-center font-bold">See everyone</RouterLink>
+                </div>
+                <ul class="mt-2">
+                    <li v-for="m in recent" :key="m.id">
+                        <RouterLink :to="`/members/${m.id}`" class="flex items-center gap-4 py-2.5">
+                            <MemberPhoto :member="m" :size="48" />
+                            <div class="min-w-0">
+                                <p class="truncate text-name font-semibold">{{ fullName(m) }}</p>
+                                <p v-if="m.location" class="truncate text-meta text-ink-soft">{{ m.location }}</p>
+                            </div>
+                        </RouterLink>
+                    </li>
+                </ul>
+            </section>
+        </template>
+    </main>
+</template>
