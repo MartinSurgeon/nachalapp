@@ -1,0 +1,4 @@
+# Made by vite.config.js. These file names change with every release, so they never go stale.
+<IfModule mod_headers.c>
+    Header set Cache-Control "public, max-age=31536000, immutable"
+</IfModule>
