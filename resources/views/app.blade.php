@@ -23,6 +23,26 @@
     <meta name="apple-mobile-web-app-title" content="Nachal">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
+    <script>
+        // If the app itself can't load (a phone that lost its internet halfway through an update),
+        // say what to do instead of showing a blank screen. The styles may be missing too, so they're here.
+        window.addEventListener('error', function (event) {
+            var el = event.target;
+            if (!el || el.tagName !== 'SCRIPT' || !/\/build\//.test(el.src || '') || document.getElementById('cant-load')) return;
+            var dark = document.documentElement.dataset.theme === 'dark';
+            var box = document.createElement('div');
+            box.id = 'cant-load';
+            box.setAttribute('role', 'alert');
+            box.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:32px;'
+                + 'font:17px/1.5 Sora,system-ui,sans-serif;background:' + (dark ? '#151016;color:#f2ebf5' : '#f4eff4;color:#23162b');
+            box.innerHTML = '<strong style="font-size:22px;line-height:1.25">Nachal is finishing an update</strong>'
+                + '<span>Connect to the internet, then tap Try again. Everything saved on this phone is still here.</span>'
+                + '<button type="button" style="align-self:flex-start;margin-top:8px;min-height:48px;padding:0 24px;border:0;border-radius:999px;'
+                + 'font:inherit;font-weight:600;background:' + (dark ? '#d38ae2;color:#151016' : '#7b1288;color:#fff') + '">Try again</button>';
+            box.querySelector('button').onclick = function () { location.reload(); };
+            document.body.appendChild(box);
+        }, true);
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>

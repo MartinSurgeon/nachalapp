@@ -119,38 +119,46 @@ The seeder only adds the eight starter ministries on a live site; it never adds 
 **11. Try it.** Open https://nachal.rmgroupstrategies.com on your phone, sign in with that number and password, add a
 member, and check they appear. Then add workers inside the app (Account → Workers).
 
-**12. Birthday texts.** cPanel → **Cron Jobs** → Common Settings **Once Per Minute** → Command:
+**12. The timer, for birthday texts and backups.** cPanel → **Cron Jobs** → Common Settings **Once Per Minute** →
+Command:
 
 ```
 cd /home/<user>/nachalapp && /opt/alt/php83/usr/bin/php artisan schedule:run >> /dev/null 2>&1
 ```
 
-Birthday texts only go out once an administrator switches them on under Text messages, at 7:00 and 12:00 Ghana time.
+It runs the nightly backup at 2:00 (step 13), and the birthday texts at 7:00 and 12:00 Ghana time once an
+administrator switches them on under Text messages.
 
-**13. Nightly backup.** **Terminal** (put in the real password):
+**13. Nightly backup.** There's nothing to set up: the app makes its own backup every night at 2:00, on the timer
+from step 12. It copies the whole database every night and keeps each copy for 30 days, and copies the member photos
+whenever they've changed (the newest 4 of those are kept). The copies are in `~/nachalapp/storage/app/backups`.
+Administrators see when the last one was made on the Account page, and Home warns them if one fails or a night is
+missed.
+
+Make the first copy now, to check it works. **Terminal**:
 
 ```
-printf "[client]\nuser=<user>_nachal\npassword=the password from step 3\n" > ~/.my.cnf
-chmod 600 ~/.my.cnf
+cd ~/nachalapp && /opt/alt/php83/usr/bin/php artisan nachal:backup
 ```
 
-cPanel → **Cron Jobs** → Common Settings **Once Per Day** → Command:
+It should say `Saved a copy of the database (…)`. Run the same line before anything risky, for an extra copy.
 
-```
-mkdir -p ~/backups && /usr/bin/mysqldump --defaults-extra-file=$HOME/.my.cnf <user>_nachal | gzip > ~/backups/nachal-$(date +\%F).sql.gz && tar -czf ~/backups/nachal-photos-$(date +\%F).tar.gz -C ~/nachalapp/storage/app private && find ~/backups -name 'nachal-*' -mtime +30 -delete
-```
-
-That keeps 30 days of the database and member photos in `~/backups`. Download the newest ones to another computer
-now and then: a backup on the same server is lost with the server.
+Download the newest copies to another computer now and then: cPanel → **File Manager** → `nachalapp/storage/app/backups`
+→ right-click the newest `nachal-database-….sql.gz` → **Download**. A backup on the same server is lost with the
+server.
 
 ## Every update
 
 1. On this computer, with everything committed: `.\scripts\release.ps1` (it builds the app and pushes `production`).
+   If the update changes the database, download a copy first: cPanel → **Backup** → **Download a MySQL Database
+   Backup** → `<user>_nachal`. No password is needed, and the copy ends up on your computer, away from the server.
+   (Or run `php artisan nachal:backup` in Terminal, for a copy on the server.)
 2. cPanel → **Git Version Control** → **Manage** → **Pull or Deploy** → **Update from Remote**, *then*
    **Deploy HEAD Commit**. (Deploy without Update from Remote re-deploys the old version.)
 3. Check: `cat ~/nachalapp/storage/app/deployed.txt` names the release you just made.
 
-Phones pick up the new version by themselves the next time the app is opened online.
+Phones pick up the new version by themselves. The first time the app is opened with internet, it saves the new
+version in the background; from the next opening it runs it, with or without internet.
 
 ## Never on the live site
 
@@ -158,6 +166,19 @@ Phones pick up the new version by themselves the next time the app is opened onl
   `migrate --force`, which adds new tables and columns.
 - `db:seed --class=DemoMembersSeeder`, or importing the database from this computer: both bring demo people and the
   test sign-in with a known password.
+
+## Putting a backup back
+
+Only after losing data: putting a copy back replaces everything in the database with what it held that night.
+
+1. Put the site on hold: `cd ~/nachalapp && /opt/alt/php83/usr/bin/php artisan down`
+2. The database: cPanel → **phpMyAdmin** → click `<user>_nachal` on the left → **Import** → choose the
+   `nachal-database-….sql.gz` file (download it from `storage/app/backups` first) → **Import**.
+3. The photos, if they were lost too:
+   `cd ~/nachalapp/storage/app && tar -xzf backups/nachal-photos-YYYY-MM-DD-HHMMSS.tar.gz` (the newest one).
+4. Open the site again: `cd ~/nachalapp && /opt/alt/php83/usr/bin/php artisan up`
+5. Everyone signs out and back in, so each phone downloads the directory as it is now. Anyone with changes waiting
+   to upload should connect and let them upload first.
 
 ## When something goes wrong
 

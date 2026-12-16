@@ -5,6 +5,57 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 16 December 2026: no more blank screen after an update, and a backup every night
+
+### The app no longer opens to a blank screen after an update
+
+**What was wrong.** When we put out an update, each phone fetched the new version's page the first time the app was
+opened with internet, but not the files that page needs. If the next opening had no internet (at church, say), the
+app showed an empty screen until the phone was online again. It had been like that since the first version.
+
+**What changed.** A phone now saves everything the new version needs before it switches to it. If saving stops
+halfway, the phone simply keeps the version it had, which still works. And if a phone ever can't load the app, it no
+longer shows an empty screen. It says "Nachal is finishing an update. Connect to the internet, then tap Try again",
+and nothing saved on the phone is lost.
+
+**A real-life example.** On Saturday evening, at home, Brother Kwame opens Nachal to look at the Sunday list, then
+closes it. On Sunday morning there's no signal in the church. He opens Nachal to take attendance, and it opens on the
+new version straight away.
+
+**This update too.** Phones still on the old version pick up the fix once the app has been opened and closed with
+internet. A phone that misses that shows the "finishing an update" message once, and works again as soon as it's
+online.
+
+### A backup of the church's records, every night
+
+**What changed.** Until now there was no copy of the church's records anywhere. If the server lost its data, every
+member, attendance list and note would be gone. Now the app makes its own backup every night at 2:00 am:
+
+- **a copy of the whole database**: members, attendance, notes, workers, everything. Each copy is kept for 30 days.
+- **a copy of the member photos**, whenever they've changed.
+
+Nobody has to type or remember anything. The app checks each copy is complete before keeping it. It deletes a copy
+older than 30 days only after a new one has worked, so a night that goes wrong never removes the good copies.
+
+**How you know it's working.** On the Account page, under Church, administrators see "Backed up today at 2:00 am".
+If a backup fails, or none has been made for a day and a half, Home shows a yellow card such as "The last backup
+didn't work". Account then says what to do, with the exact message to pass on to whoever looks after the server.
+Workers and ministry leaders see none of this: it's for administrators only.
+
+**A real-life example.** One night the server's disk is full and the backup fails. In the morning the pastor opens
+Nachal and sees "The last backup didn't work" on Home. One tap opens Account, which says the last good copy is from
+yesterday at 2:00 am and shows the message to pass on. Whoever looks after the server frees some space, the next
+night's backup works, and the card goes away by itself.
+
+**One thing to check on the server.** The backup runs on the same timer as the birthday texts: step 12 of the setup
+guide, a line under Cron Jobs in cPanel. If that line is missing, no backup is ever made, and after a day and a half
+the app says so.
+
+**Keep a copy away from the server too.** The copies are kept on the server, so they'd be lost along with it. Now
+and then, download the newest one to a computer. The [setup guide](DEPLOY.md) says how.
+
+---
+
 ## 16 December 2026 (late): where members live, who did what, and a tidier Account page
 
 ### Where they live: an area, directions and a digital address

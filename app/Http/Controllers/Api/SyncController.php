@@ -9,6 +9,7 @@ use App\Models\Member;
 use App\Models\MemberNote;
 use App\Models\Ministry;
 use App\Models\Title;
+use App\Support\Backups;
 use App\Support\Relatives;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -109,6 +110,8 @@ class SyncController extends Controller
             'server_time' => $serverTime->toIso8601String(),
             // So phones notice when an administrator changes what this person may do.
             'user' => AuthController::userPayload($user),
+            // When the last nightly backup was made, for the administrators' Account and Home pages.
+            'backup' => $user->isAdmin() ? Backups::status() : null,
             'full' => $since === null,
             'scope' => $scope,
             'members' => $members->map(fn (Member $m) => $m->toSyncArray($ministryIds->get($m->id, []), $relatives->get($m->id, [])))->values(),

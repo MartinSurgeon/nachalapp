@@ -80,6 +80,7 @@ Numbers from other countries work when typed with `+` or `00`. Members' own phon
 ## How offline works
 
 - **The app itself** is saved on the phone by a service worker (`public/sw.js`) the first time it opens online. After that it opens with no connection.
+- **Updates** reach a phone in two openings. The first, online, still shows the saved version and fetches the new page in the background, and the new page is saved only once every file it needs is saved too, so the next opening works with or without internet. If a phone ever can't load the app's files, the page says "Nachal is finishing an update" with a Try again button instead of staying blank (`resources/views/app.blade.php`).
 - **Browsers keep the built files for a year.** Every file in `public/build/assets` has a fingerprint in its name that changes with its contents, so `vite.config.js` writes a `public/build/assets/.htaccess` telling browsers they never need to check them again. `public/build/manifest.json` sits outside that folder and is always fresh.
 - **The directory** is copied into the phone's own database (IndexedDB, see `resources/js/db.js`). Search, birthdays and member pages read from that copy.
 - **Changes made offline** (adding, editing or deleting a member, photos and family links included) are saved on the phone and queued. They upload by themselves when the connection returns. The badge at the top shows "Offline, 2 changes waiting" until then.
@@ -161,10 +162,19 @@ In short:
 - **Use HTTPS.** Phones only allow offline mode on secure sites, so on plain `http://` the app works but can't go offline. (Testing on a phone over Wi-Fi at `http://192.168.x.x:8000` is not secure either, so you'll see the same.)
 - The app is served from the root of its own subdomain, with the web root pointing at `public/`. The built front end goes up on the `production` branch only; `main` never carries it.
 - The live `.env` has `APP_ENV=production`, `APP_DEBUG=false`, the live database, and the SMSOnlineGH key. It exists only on the server.
-- A cron job runs Laravel's scheduler every minute, for birthday texts.
+- A cron job runs Laravel's scheduler every minute, for birthday texts and the nightly backup.
 - Never run the demo seeder or `migrate:fresh` on the live site.
 
-Member photos are stored privately in `storage/app/private/members` and are only served to signed-in users. Back that folder up along with the database.
+Member photos are stored privately in `storage/app/private/members` and are only served to signed-in users. The nightly backup copies them along with the database.
+
+## Backups
+
+Every night at 2:00 the scheduler runs `php artisan nachal:backup` (`app/Support/Backups.php`):
+
+- **The database** is copied whole into `storage/app/backups/nachal-database-<date and time>.sql.gz` by MariaDB's or MySQL's own copier (`mariadb-dump`, else `mysqldump`). Each copy is kept for 30 days.
+- **The member photos** are copied into `nachal-photos-<date and time>.tar.gz` whenever they've changed. The newest 4 of those are kept.
+
+A copy only counts once it's complete (a database copy ends with "-- Dump completed"), and old copies are deleted only after a new one has worked, so a failing backup never removes the good ones. The database password goes in a file only the app's account can read, deleted straight after, never on the command line. What happened last is kept in `status.json` in the same folder; administrators' phones are told on every sync. The Account page shows the last backup, and Home warns administrators when the last one failed or none has run for a day and a half. That's measured on the server's clock at the last sync, so a phone that has been offline for a while doesn't raise a false alarm. Settings are under `backup` in `config/nachal.php`, and `NACHAL_BACKUP_PATH` moves the folder. How to put a copy back is in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Tests
 
@@ -172,7 +182,7 @@ Member photos are stored privately in `storage/app/private/members` and are only
 php artisan test
 ```
 
-Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), titles (the starting four, giving and removing them, colours, who may change them, texts greeting people with their title), archiving (its own permission, reasons, retries, no texts for archived people), follow-up notes (who reads confidential ones, notes made confidential later vanishing from other phones, only the writer editing), ministry leaders (seeing only their members, ministries, family links, meetings and texts; downloading everything again when their members change; adding people only into their ministries; edits leaving other ministries alone), areas (typed places becoming one tidy list, no duplicates, merging and deleting, offline phones following a merge, changes from an older version of the app, digital addresses), who added and last changed each member and worker, and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
+Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), titles (the starting four, giving and removing them, colours, who may change them, texts greeting people with their title), archiving (its own permission, reasons, retries, no texts for archived people), follow-up notes (who reads confidential ones, notes made confidential later vanishing from other phones, only the writer editing), ministry leaders (seeing only their members, ministries, family links, meetings and texts; downloading everything again when their members change; adding people only into their ministries; edits leaving other ministries alone), areas (typed places becoming one tidy list, no duplicates, merging and deleting, offline phones following a merge, changes from an older version of the app, digital addresses), who added and last changed each member and worker, the nightly backup (complete copies only, the password never on the command line, failures noted and old copies kept, photos copied only when they change, only administrators told), and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
 
 ## Where things are
 
@@ -181,6 +191,7 @@ Covers sign-in by phone number (in every common format), adding workers with one
 | `app/Http/Controllers/Api/` | sign-in, passwords, workers, leaders and their permissions, sync, members (and archiving), notes, ministries, attendance, text messages |
 | `app/Support/Sms/` | sending through SMSOnlineGH (`SmsOnlineGh.php`), test mode (`LogGateway.php`), text length (`SmsText.php`) |
 | `app/Console/Commands/SendBirthdayTexts.php` | the birthday texts, run by the scheduler in `routes/console.php` |
+| `app/Support/Backups.php`, `app/Console/Commands/MakeBackup.php` | the nightly backup, run by the scheduler in `routes/console.php` |
 | `app/Support/Relatives.php` | keeps family links in step on both people |
 | `app/Support/MemberPhoto.php` | resizes photos and strips their location data |
 | `app/Support/PhoneNumber.php` | reads phone numbers typed any way, for sign-in and members |
@@ -196,6 +207,7 @@ Covers sign-in by phone number (in every common format), adding workers with one
 | `resources/js/theme.js` | the Automatic / Light / Dark setting |
 | `resources/js/titles.js`, `title-store.js` | titles: changes, and the short form and colour shown before names |
 | `resources/js/areas.js`, `area-store.js`, `components/AreaPicker.vue`, `pages/Areas.vue` | areas: changes, look-alike names, the picker on the member form, and the Areas page |
+| `resources/js/backup.js`, `components/BackupNotice.vue` | what administrators are told about the nightly backup, on Account and Home |
 | `resources/js/components/ScrollRow.vue` | rows of chips that slide sideways with a finger, the mouse wheel, a drag or the arrows |
 | `resources/js/components/PhotoViewer.vue`, `PhotoFramer.vue` | the full-screen photo, and framing the face in a new photo |
 | `resources/js/components/SwipeRow.vue` | swipe, press and hold, double-click and right-click on a list row |
@@ -203,6 +215,6 @@ Covers sign-in by phone number (in every common format), adding workers with one
 | `resources/js/notes.js`, `components/NoteSheet.vue`, `FollowUps.vue` | follow-up notes |
 | `app/Models/User.php` | roles and permissions, and which members a ministry leader may see (`visibleMemberSet`, `scopeKey`) |
 | `resources/images/` | the logo, as used inside the app |
-| `public/sw.js` | service worker |
+| `public/sw.js` | service worker: keeps the app and photos for offline use, and saves an update's files before switching to it |
 
 Note: `laravel/pint` was removed from the dev dependencies because its current version needs PHP 8.3 and XAMPP ships 8.2.

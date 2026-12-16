@@ -169,4 +169,22 @@ return [
     // Longest side of a stored member photo, in pixels.
     'photo_max_size' => 800,
 
+    /*
+    | The app's own backup (php artisan nachal:backup, see App\Support\Backups). The scheduler runs it every
+    | night at this time (24-hour clock, server time). Administrators see when the last one was made on the
+    | Account page. The copies go in storage/app/backups unless NACHAL_BACKUP_PATH names another folder,
+    | which must be outside storage/app/private, where the photos are.
+    */
+    'backup' => [
+        'time' => '02:00',
+        'path' => env('NACHAL_BACKUP_PATH'),
+        // Each night's copy of the database is kept this many days; of the photos, the newest few copies.
+        'keep_days' => 30,
+        'keep_photo_copies' => 4,
+        // The program that copies a MySQL or MariaDB database. Found by itself: mariadb-dump, else mysqldump.
+        'dump_tool' => env('NACHAL_BACKUP_DUMP_TOOL'),
+        // Which database connection to copy: the app's own unless this is set.
+        'connection' => null,
+    ],
+
 ];
