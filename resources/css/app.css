@@ -290,6 +290,44 @@
     .no-scrollbar { scrollbar-width: none; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
 
+    /* A sideways row of chips (ScrollRow.vue). The edge with more chips beyond it fades out. */
+    /* --clear: fully hidden (under the arrow on a computer); --fade: then fading back in. */
+    .scroll-row > .fade-start { --clear-start: 0px; --fade-start: 3rem; }
+    .scroll-row > .fade-end { --clear-end: 0px; --fade-end: 3rem; }
+    .scroll-row > .fade-start,
+    .scroll-row > .fade-end {
+        --fade: linear-gradient(to right,
+            transparent var(--clear-start, 0px), #000 var(--fade-start, 0px),
+            #000 calc(100% - var(--fade-end, 0px)), transparent calc(100% - var(--clear-end, 0px)));
+        -webkit-mask-image: var(--fade);
+        mask-image: var(--fade);
+    }
+    .scroll-row > .is-dragging { cursor: grabbing; -webkit-user-select: none; user-select: none; }
+    .scroll-row > .is-dragging * { cursor: grabbing; }
+
+    .scroll-arrow {
+        position: absolute;
+        top: 50%;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        margin-top: -1.0625rem; /* centred on the chips, above the row's small bottom padding */
+        border-radius: 999px;
+        background: var(--color-paper);
+        color: var(--color-ink);
+        box-shadow: inset 0 0 0 1.5px var(--color-line), 0 2px 6px rgb(0 0 0 / 0.12);
+        cursor: pointer;
+    }
+    .scroll-arrow:hover { background: var(--color-brand-soft); }
+    /* Only for a mouse or trackpad, where a finger swipe isn't possible. */
+    @media (hover: hover) and (pointer: fine) {
+        .scroll-arrow { display: inline-flex; }
+        .scroll-row > .fade-start { --clear-start: 2.75rem; --fade-start: 4.5rem; }
+        .scroll-row > .fade-end { --clear-end: 2.75rem; --fade-end: 4.5rem; }
+    }
+
     /* An on/off switch: drawn in a button with role="switch" and aria-checked (or that button itself). */
     .switch {
         position: relative;

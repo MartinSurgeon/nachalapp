@@ -5,6 +5,29 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 16 December 2026 (night): the ministry buttons scroll on a computer
+
+**What changed.** The row of buttons above the members list (Everyone, Children's ministry, Choir, Evangelism…)
+is wider than the screen. On a phone you could always swipe it sideways, but on a computer it just sat there:
+the ministries past the edge were out of reach. Now, on a computer, you can:
+
+- **turn the mouse wheel** while the pointer is over the row, and it slides sideways. When it reaches the
+  end, the wheel goes back to scrolling the page, so it never gets stuck;
+- **click the small arrow** at either end of the row;
+- **click and drag** the row sideways, the way you'd slide a sheet of paper. Letting go after a drag doesn't
+  pick a ministry by accident; a normal click still does.
+
+The end of the row with more buttons past it now fades out, so it's plain there's more to see. The arrows show
+only on a computer; phones keep the swipe.
+
+**A real-life example.** At the office computer, the church secretary wants to see who's in the Media team.
+One turn of the mouse wheel over the row slides Media into view, and one click shows the team.
+
+The same goes for the other rows like it: the reasons on the Archived page, and All / Present / Not marked
+when you're taking attendance.
+
+---
+
 ## 16 December 2026 (evening): archiving, follow-up notes and ministry leaders
 
 ### Archiving: taking someone off the lists, without losing them
