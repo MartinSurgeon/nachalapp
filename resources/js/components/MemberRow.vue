@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import Icon from './Icon.vue';
 import MemberPhoto from './MemberPhoto.vue';
 import PersonName from './PersonName.vue';
-
+import { placeOf } from '../area-store';
 
 const props = defineProps({
     member: { type: Object, required: true },
@@ -23,7 +23,7 @@ const ministries = computed(() =>
         <MemberPhoto :member="member" :size="52" />
         <div class="min-w-0 flex-1">
             <p class="truncate text-name font-semibold"><PersonName :member="member" /></p>
-            <p v-if="member.location" class="truncate text-meta text-ink-soft">{{ member.location }}</p>
+            <p v-if="placeOf(member)" class="truncate text-meta text-ink-soft">{{ placeOf(member) }}</p>
             <p v-if="ministries" class="truncate text-meta text-brand">{{ ministries }}</p>
         </div>
         <span v-if="member._pending" class="shrink-0 text-umber" title="Waiting to upload">

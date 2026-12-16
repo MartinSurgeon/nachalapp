@@ -17,6 +17,7 @@ import { NAME, forPerson, plan } from '../sms';
 import { syncState } from '../sync';
 import { toast } from '../toast';
 import { byName, fullName, todayYmd, uuid } from '../util';
+import { placeOf } from '../area-store';
 
 /*
   Write a text and choose who gets it. The people come from this phone's copy of
@@ -66,7 +67,7 @@ const ministryName = computed(() => sortedMinistries.value.find((m) => m.id === 
 const areas = computed(() => {
     const counts = new Map();
     for (const m of members.value ?? []) {
-        const place = m.location?.trim();
+        const place = placeOf(m);
         if (place) counts.set(place, (counts.get(place) ?? 0) + 1);
     }
     return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -78,7 +79,7 @@ const chosen = computed(() => {
         case 'ministry':
             return all.filter((m) => m.ministry_ids?.includes(audience.ministryId));
         case 'area':
-            return all.filter((m) => m.location?.trim() === audience.location);
+            return all.filter((m) => placeOf(m) === audience.location);
         case 'not-seen':
             return notSeen.value;
         case 'pick': {
@@ -150,7 +151,7 @@ const normalize = (text) => (text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, ''
 const pickList = computed(() => {
     const q = normalize(pickQuery.value.trim());
     return [...(members.value ?? [])]
-        .filter((m) => !q || normalize(`${m.first_name} ${m.last_name} ${m.location ?? ''}`).includes(q))
+        .filter((m) => !q || normalize(`${m.first_name} ${m.last_name} ${placeOf(m)}`).includes(q))
         .sort(byName);
 });
 
@@ -357,7 +358,7 @@ async function send() {
 
         <!-- Pick an area -->
         <Sheet :open="sheet === 'area'" title="Which area?" @close="sheet = ''">
-            <p v-if="!areas.length" class="mt-3 text-ink-soft">No one has a location added yet.</p>
+            <p v-if="!areas.length" class="mt-3 text-ink-soft">No one has an area yet. Choose one on each person's page, under Edit.</p>
             <div class="mt-4 grid max-h-[60vh] gap-2 overflow-y-auto">
                 <button v-for="a in areas" :key="a.name" type="button" class="option justify-between gap-3" @click="chooseArea(a.name)">
                     <span class="min-w-0 truncate">{{ a.name }}</span>
@@ -386,7 +387,7 @@ async function send() {
                         <MemberPhoto :member="m" :size="40" />
                         <span class="min-w-0 flex-1">
                             <span class="block truncate font-semibold"><PersonName :member="m" /></span>
-                            <span class="block truncate text-meta text-ink-soft">{{ m.phone ? m.location || '' : 'No phone number' }}</span>
+                            <span class="block truncate text-meta text-ink-soft">{{ m.phone ? placeOf(m) : 'No phone number' }}</span>
                         </span>
                         <span
                             class="grid size-8 shrink-0 place-items-center rounded-full"

@@ -158,8 +158,15 @@ function gatheringPayload(op) {
 async function buildForm(op) {
     const form = new FormData();
     const data = op.data;
-    for (const key of ['first_name', 'last_name', 'gender', 'date_of_birth', 'location', 'phone', 'email']) {
+    for (const key of ['first_name', 'last_name', 'gender', 'date_of_birth', 'phone', 'email']) {
         form.append(key, data[key] ?? '');
+    }
+    // Where they live. A change queued by an older version of the app has only the typed place:
+    // the server finds that area (or adds it), and leaves directions and digital address alone.
+    if ('area_id' in data) form.append('area_id', data.area_id ?? '');
+    else form.append('location', data.location ?? '');
+    for (const key of ['directions', 'digital_address']) {
+        if (key in data) form.append(key, data[key] ?? '');
     }
     // Changes queued before titles existed have no title_id: leave the person's title as it is.
     if ('title_id' in data) {
@@ -232,7 +239,7 @@ async function pull() {
 
     const photoUrls = [];
 
-    await db.transaction('rw', db.members, db.ministries, db.titles, db.gatherings, db.notes, db.outbox, db.meta, async () => {
+    await db.transaction('rw', db.members, db.ministries, db.titles, db.areas, db.gatherings, db.notes, db.outbox, db.meta, async () => {
         // People and attendance lists with unsent local changes keep the local version until it uploads.
         const queued = await db.outbox.toArray();
         const pendingIds = new Set(queued.map((op) => op.member_id).filter(Boolean));
@@ -270,6 +277,21 @@ async function pull() {
         await db.titles.bulkPut(titles.filter((t) => !t.deleted_at));
         await db.titles.bulkDelete(titles.filter((t) => t.deleted_at).map((t) => t.id));
 
+        const areas = data.areas ?? [];
+        const goneAreas = areas.filter((a) => a.deleted_at);
+        await db.areas.bulkPut(areas.filter((a) => !a.deleted_at));
+        await db.areas.bulkDelete(goneAreas.map((a) => a.id));
+        // People on this phone in an area that was merged move with it, unsent changes included.
+        // The server does the same when those changes upload.
+        const mergedInto = new Map(goneAreas.filter((a) => a.merged_into_id).map((a) => [a.id, a.merged_into_id]));
+        if (mergedInto.size) {
+            await db.members
+                .filter((m) => mergedInto.has(m.area_id))
+                .modify((m) => {
+                    m.area_id = mergedInto.get(m.area_id);
+                });
+        }
+
         if (data.full) {
             // Remove anything this device has that the server no longer does.
             const serverMembers = new Set(data.members.map((m) => m.id));
@@ -296,6 +318,12 @@ async function pull() {
                 const serverTitles = new Set(data.titles.map((t) => t.id));
                 const staleTitles = (await db.titles.toCollection().primaryKeys()).filter((id) => !serverTitles.has(id));
                 await db.titles.bulkDelete(staleTitles);
+            }
+
+            if (data.areas) {
+                const serverAreas = new Set(data.areas.map((a) => a.id));
+                const staleAreas = (await db.areas.toCollection().primaryKeys()).filter((id) => !serverAreas.has(id));
+                await db.areas.bulkDelete(staleAreas);
             }
 
             const serverGatherings = new Set((data.gatherings ?? []).map((g) => g.id));

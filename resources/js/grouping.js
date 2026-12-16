@@ -1,3 +1,4 @@
+import { placeOf } from './area-store';
 import { familyGroups } from './relatives';
 import { ageOn, byName, monthName, parseDate } from './util';
 
@@ -7,7 +8,7 @@ import { ageOn, byName, monthName, parseDate } from './util';
 */
 export const GROUPINGS = [
     { key: 'name', label: 'Name', hint: 'A to Z, like your phone’s contacts' },
-    { key: 'location', label: 'Location', hint: 'Who lives in the same area' },
+    { key: 'location', label: 'Area', hint: 'Who lives in the same area' },
     { key: 'family', label: 'Family', hint: 'Relatives together, oldest first' },
     { key: 'ministry', label: 'Ministry', hint: 'People in each ministry' },
     { key: 'birthday', label: 'Birthday month', hint: 'Starting with this month' },
@@ -45,10 +46,11 @@ function alphabetical(members) {
 }
 
 function byLocation(members) {
-    // "Madina", "madina " and "MADINA" are the same place; show the most used spelling.
+    // Grouped by their area. "Madina", "madina " and "MADINA" are the same place, for records
+    // from before areas that only have the typed place; the most used spelling is shown.
     const spellings = new Map();
     const map = collect(members, (m) => {
-        const place = m.location?.trim();
+        const place = placeOf(m);
         if (!place) return ['~none'];
         const key = normalize(place).replace(/\s+/g, ' ');
         const counts = spellings.get(key) ?? new Map();
@@ -61,7 +63,7 @@ function byLocation(members) {
         .filter(([key]) => key !== '~none')
         .map(([key, list]) => ({ key, title: title(key), members: list.sort(byName) }))
         .sort((a, b) => a.title.localeCompare(b.title))
-        .concat(map.has('~none') ? [{ key: '~none', title: 'No location added', quiet: true, members: map.get('~none').sort(byName) }] : []);
+        .concat(map.has('~none') ? [{ key: '~none', title: 'No area added', quiet: true, members: map.get('~none').sort(byName) }] : []);
 }
 
 function oldestFirst(a, b) {

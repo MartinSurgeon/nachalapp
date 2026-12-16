@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AreaController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\GatheringController;
 use App\Http\Controllers\Api\MemberController;
@@ -48,6 +49,11 @@ Route::middleware('auth')->group(function () {
         Route::post('titles', [TitleController::class, 'store']);
         Route::put('titles/{title}', [TitleController::class, 'update']);
         Route::delete('titles/{title}', [TitleController::class, 'destroy']);
+
+        Route::post('areas', [AreaController::class, 'store']);
+        Route::put('areas/{area}', [AreaController::class, 'update']);
+        Route::post('areas/{id}/merge', [AreaController::class, 'merge'])->whereNumber('id');
+        Route::delete('areas/{id}', [AreaController::class, 'destroy'])->whereNumber('id');
 
         Route::post('gatherings/{id}', [GatheringController::class, 'upsert'])->whereUuid('id');
         Route::delete('gatherings/{id}', [GatheringController::class, 'destroy'])->whereUuid('id');

@@ -12,6 +12,7 @@ import Dexie from 'dexie';
   meta        last sync time, form options, rejected changes
   gatherings  attendance lists: one service or meeting on one day, with present_ids
   notes       follow-up notes about members ("Called her: she's been sick")
+  areas       areas where members live, such as Adenta
 */
 export const db = new Dexie('nachal');
 
@@ -42,6 +43,14 @@ db.version(4)
     .stores({
         notes: 'id, member_id',
         outbox: '++seq, member_id, gathering_id, note_id',
+    })
+    .upgrade((tx) => tx.table('meta').put({ key: 'needs_full_pull', value: true }));
+
+// Areas where members live; members carry an area_id, directions and a digital address.
+// Downloads everything once, for the new fields.
+db.version(5)
+    .stores({
+        areas: 'id',
     })
     .upgrade((tx) => tx.table('meta').put({ key: 'needs_full_pull', value: true }));
 

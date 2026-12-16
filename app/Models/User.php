@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -70,6 +71,12 @@ class User extends Authenticatable
     }
 
     /** The ministries this person leads (deleted ministries drop out by themselves). */
+    /** The administrator who added them. */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
     public function ledMinistries(): BelongsToMany
     {
         return $this->belongsToMany(Ministry::class, 'ministry_leaders')->withTimestamps();

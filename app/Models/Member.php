@@ -20,7 +20,6 @@ class Member extends Model
         'last_name',
         'gender',
         'date_of_birth',
-        'location',
         'phone',
         'email',
     ];
@@ -30,6 +29,7 @@ class Member extends Model
         return [
             'date_of_birth' => 'date:Y-m-d',
             'archived_at' => 'datetime',
+            'edited_at' => 'datetime',
         ];
     }
 
@@ -48,6 +48,24 @@ class Member extends Model
     public function archivedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'archived_by');
+    }
+
+    /** Where they live, from the church's list of areas. */
+    public function area(): BelongsTo
+    {
+        return $this->belongsTo(Area::class);
+    }
+
+    /** Who added them to the directory. */
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** Who last changed their details. */
+    public function updatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
     }
 
     public function notes(): HasMany
@@ -113,6 +131,10 @@ class Member extends Model
             'last_name' => $this->last_name,
             'gender' => $this->gender,
             'date_of_birth' => $this->date_of_birth?->format('Y-m-d'),
+            'area_id' => $this->area_id,
+            'directions' => $this->directions,
+            'digital_address' => $this->digital_address,
+            // The area's name, for phones still on an older version of the app.
             'location' => $this->location,
             'phone' => $this->phone,
             'email' => $this->email,
@@ -123,6 +145,10 @@ class Member extends Model
             'archive_reason' => $this->archive_reason,
             'archive_note' => $this->archive_note,
             'archived_by_name' => $this->archived_at ? $this->archivedBy?->name : null,
+            // Who did what. A name is missing when that worker has since been removed.
+            'added_by_name' => $this->createdBy?->name,
+            'changed_by_name' => $this->edited_at ? $this->updatedBy?->name : null,
+            'edited_at' => $this->edited_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'deleted_at' => $this->deleted_at?->toIso8601String(),

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Area;
 use App\Models\Gathering;
 use App\Models\Member;
 use App\Models\MemberNote;
@@ -42,7 +43,7 @@ class SyncController extends Controller
         $led = $user->seesEveryone() ? null : $user->ledMinistryIds();
 
         $members = Member::query()
-            ->with('archivedBy:id,name')
+            ->with(['archivedBy:id,name', 'createdBy:id,name', 'updatedBy:id,name'])
             ->when($since, fn ($q) => $q->withTrashed()->where('updated_at', '>=', $since))
             ->when($visibleIds !== null, fn ($q) => $q->whereIn('id', $visibleIds))
             ->orderBy('first_name')
@@ -71,6 +72,12 @@ class SyncController extends Controller
         $titles = Title::query()
             ->when($since, fn ($q) => $q->withTrashed()->where('updated_at', '>=', $since))
             ->orderBy('id')
+            ->get();
+
+        // Every area, for everyone: only names, which say nothing about who lives where.
+        $areas = Area::query()
+            ->when($since, fn ($q) => $q->withTrashed()->where('updated_at', '>=', $since))
+            ->orderBy('name')
             ->get();
 
         // Attendance from the last year or so; older lists stay on the server.
@@ -108,6 +115,7 @@ class SyncController extends Controller
             'notes' => $notes,
             'ministries' => $ministries->map(fn (Ministry $m) => $m->toSyncArray())->values(),
             'titles' => $titles->map(fn (Title $t) => $t->toSyncArray())->values(),
+            'areas' => $areas->map(fn (Area $a) => $a->toSyncArray())->values(),
             'gatherings' => $gatherings->map(fn (Gathering $g) => $g->toSyncArray($presentIds->get($g->id, [])))->values(),
             'options' => [
                 'genders' => config('nachal.genders'),

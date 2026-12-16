@@ -72,6 +72,14 @@ export function todayYmd() {
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** A server time such as "2026-12-03T14:05:00+00:00" as this phone's calendar date, "2026-12-03". */
+export function localYmd(iso) {
+    const date = iso ? new Date(iso) : null;
+    if (!date || Number.isNaN(date.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export function timeAgo(iso, now = Date.now()) {
     if (!iso) return 'never';
     const seconds = Math.round((now - new Date(iso).getTime()) / 1000);

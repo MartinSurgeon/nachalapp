@@ -8,6 +8,7 @@ import MemberForm from './pages/MemberForm.vue';
 import Archived from './pages/Archived.vue';
 import Ministries from './pages/Ministries.vue';
 import Titles from './pages/Titles.vue';
+import Areas from './pages/Areas.vue';
 import Account from './pages/Account.vue';
 import Password from './pages/Password.vue';
 import Workers from './pages/Workers.vue';
@@ -32,6 +33,7 @@ const routes = [
     { path: '/attendance/:id', component: GatheringShow, props: true, meta: { tab: 'attendance' } },
     { path: '/ministries', component: Ministries, meta: { tab: 'ministries' } },
     { path: '/titles', component: Titles, meta: { tab: 'ministries' } },
+    { path: '/areas', component: Areas, meta: { tab: 'account' } },
     { path: '/account', component: Account, meta: { tab: 'account' } },
     { path: '/password', component: Password },
     { path: '/workers', component: Workers, meta: { can: 'manage' } },

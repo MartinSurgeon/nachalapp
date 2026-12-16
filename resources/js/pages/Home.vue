@@ -14,6 +14,7 @@ import { activeMembers } from '../members';
 import { useOptions } from '../options';
 import { syncState } from '../sync';
 import { byName, monthName, parseDate, people, todayYmd, weekday } from '../util';
+import { placeOf } from '../area-store';
 
 const options = useOptions();
 const members = useLiveQuery(() => activeMembers());
@@ -144,7 +145,7 @@ const recent = computed(() =>
                             <MemberPhoto :member="m" :size="48" />
                             <div class="min-w-0">
                                 <p class="truncate text-name font-semibold"><PersonName :member="m" /></p>
-                                <p v-if="m.location" class="truncate text-meta text-ink-soft">{{ m.location }}</p>
+                                <p v-if="placeOf(m)" class="truncate text-meta text-ink-soft">{{ placeOf(m) }}</p>
                             </div>
                         </RouterLink>
                     </li>

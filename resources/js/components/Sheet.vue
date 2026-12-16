@@ -17,7 +17,9 @@ watch(
         if (open) {
             returnFocus = document.activeElement;
             await nextTick();
-            panel.value?.focus();
+            // A sheet can name the field to start in (data-autofocus); otherwise the sheet itself.
+            const start = panel.value?.querySelector('[data-autofocus]');
+            (start ?? panel.value)?.focus();
         } else {
             returnFocus?.focus?.();
         }

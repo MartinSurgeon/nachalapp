@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import AreaPicker from '../components/AreaPicker.vue';
 import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PersonName from '../components/PersonName.vue';
@@ -15,6 +16,7 @@ import PhotoFramer from '../components/PhotoFramer.vue';
 import { syncState } from '../sync';
 import { auth, can } from '../auth';
 import { titleColour } from '../title-store';
+import { areaKey, areas, normalizeDigitalAddress } from '../area-store';
 import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
 import { displayPhone, normalizePhone } from '../phone';
@@ -35,13 +37,17 @@ const form = reactive({
     last_name: '',
     gender: '',
     date_of_birth: '',
-    location: '',
+    area_id: null,
+    directions: '',
+    digital_address: '',
     phone: '',
     email: '',
     ministry_ids: [],
     relatives: [],
 });
 let initialRelatives = '[]';
+// A record from before areas, when this phone hasn't downloaded them yet: the place as it was typed.
+const legacyLocation = ref('');
 
 // A ministry leader's phone only has their own ministries, and they only see people in one of them.
 const scoped = computed(() => Boolean(auth.user?.scoped));
@@ -66,13 +72,21 @@ if (!isNew) {
             last_name: member.last_name ?? '',
             gender: member.gender ?? '',
             date_of_birth: member.date_of_birth ?? '',
-            location: member.location ?? '',
+            area_id: member.area_id ?? null,
+            directions: member.directions ?? '',
+            digital_address: member.digital_address ?? '',
             phone: member.phone ? displayPhone(member.phone, options.value.phone_country_code) : '',
             email: member.email ?? '',
             ministry_ids: [...(member.ministry_ids ?? [])],
             relatives: sortLinks(member.relatives ?? []).map((link) => ({ ...link })),
         });
         initialRelatives = JSON.stringify(form.relatives);
+        if (!('area_id' in member) && member.location?.trim()) {
+            const typed = member.location.trim();
+            const match = [...areas.values()].find((a) => areaKey(a.name) === areaKey(typed));
+            if (match) form.area_id = match.id;
+            else legacyLocation.value = typed;
+        }
         status.value = 'ready';
     });
 }
@@ -157,15 +171,10 @@ function removeRelative(memberId) {
     form.relatives = form.relatives.filter((l) => l.member_id !== memberId);
 }
 
-// Places already used, offered as suggestions so the same area is spelled the same way (for grouping).
-const knownLocations = computed(() =>
-    [...new Set((allMembers.value ?? []).map((m) => m.location?.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
-);
-
 const errors = reactive({});
 
 // Clear a field's error as soon as it's edited.
-for (const key of ['first_name', 'last_name', 'gender', 'date_of_birth', 'phone', 'email']) {
+for (const key of ['first_name', 'last_name', 'gender', 'date_of_birth', 'phone', 'email', 'digital_address']) {
     watch(
         () => form[key],
         () => delete errors[key],
@@ -183,6 +192,9 @@ function validate() {
     }
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
         errors.email = "That doesn't look like an email address.";
+    }
+    if (form.digital_address.trim() && !normalizeDigitalAddress(form.digital_address)) {
+        errors.digital_address = "That doesn't look like a Ghana Post digital address. Type it like GA-123-4567.";
     }
     if (scoped.value && isNew && !form.ministry_ids.length) {
         errors.ministry_ids = 'Choose at least one of your ministries, so you can still see them.';
@@ -207,6 +219,8 @@ async function submit() {
                 // Stored the way the server stores it (+233241234567), so call links work offline too.
                 phone: normalizePhone(form.phone, options.value.phone_country_code),
                 email: form.email.trim().toLowerCase(),
+                digital_address: normalizeDigitalAddress(form.digital_address) ?? '',
+                legacy_location: form.area_id === null ? legacyLocation.value : '',
             },
             {
                 photo: newPhoto.value,
@@ -228,6 +242,12 @@ async function submit() {
     } finally {
         saving.value = false;
     }
+}
+
+// Written the one way the server keeps it, once they've finished typing: "ga1234567" becomes GA-123-4567.
+function tidyDigitalAddress() {
+    const tidy = normalizeDigitalAddress(form.digital_address);
+    if (tidy) form.digital_address = tidy;
 }
 
 const invalid = (key) => (errors[key] ? 'true' : undefined);
@@ -282,7 +302,7 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                         {{ t.name }}
                     </button>
                 </div>
-                <RouterLink v-if="canEditTitles" to="/titles" class="mt-2 inline-block text-meta font-semibold text-brand underline underline-offset-4">
+                <RouterLink v-if="canEditTitles" to="/titles" class="mt-1 inline-flex min-h-11 items-center text-meta font-semibold text-brand underline underline-offset-4">
                     Add or change titles
                 </RouterLink>
             </fieldset>
@@ -388,22 +408,52 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                 </div>
             </fieldset>
 
-            <div>
-                <label for="location" class="field-label">Location</label>
-                <input
-                    id="location"
-                    v-model="form.location"
-                    class="field-input"
-                    autocomplete="off"
-                    maxlength="120"
-                    list="known-locations"
-                    aria-describedby="location-hint"
-                />
-                <datalist id="known-locations">
-                    <option v-for="place in knownLocations" :key="place" :value="place" />
-                </datalist>
-                <p id="location-hint" class="field-hint">The area or town where they live.</p>
-            </div>
+            <fieldset class="space-y-5">
+                <legend class="mb-4 text-name font-bold">Where they live</legend>
+                <div>
+                    <label for="area" class="field-label">Area</label>
+                    <AreaPicker id="area" v-model="form.area_id" described-by="area-hint" />
+                    <p v-if="legacyLocation && form.area_id === null" id="area-hint" class="field-hint">
+                        It said “{{ legacyLocation }}” before. Choose the area it belongs to, or leave it and it's kept.
+                    </p>
+                    <p v-else id="area-hint" class="field-hint">
+                        Used to group people and to text everyone in one area.
+                        <RouterLink v-if="canEditTitles" to="/areas" class="font-semibold text-brand underline underline-offset-4">Add or change areas</RouterLink>
+                    </p>
+                </div>
+                <div>
+                    <label for="directions" class="field-label">Directions to the house</label>
+                    <textarea
+                        id="directions"
+                        v-model="form.directions"
+                        class="field-input min-h-[5.5rem] resize-y"
+                        rows="2"
+                        maxlength="300"
+                        autocapitalize="sentences"
+                        placeholder="Behind the Methodist school, blue gate"
+                        aria-describedby="directions-hint"
+                    ></textarea>
+                    <p id="directions-hint" class="field-hint">Landmarks that help a visitor find them.</p>
+                </div>
+                <div>
+                    <label for="digital_address" class="field-label">Ghana Post digital address</label>
+                    <input
+                        id="digital_address"
+                        v-model="form.digital_address"
+                        class="field-input uppercase placeholder:normal-case"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        maxlength="20"
+                        placeholder="GA-123-4567"
+                        :aria-invalid="invalid('digital_address')"
+                        :aria-describedby="describedBy('digital_address') ?? 'digital_address-hint'"
+                        @blur="tidyDigitalAddress"
+                    />
+                    <p v-if="errors.digital_address" id="digital_address-error" class="field-error">{{ errors.digital_address }}</p>
+                    <p v-else id="digital_address-hint" class="field-hint">From the GhanaPostGPS app, if they have one.</p>
+                </div>
+            </fieldset>
 
             <fieldset>
                 <legend class="field-label">Family in the church</legend>

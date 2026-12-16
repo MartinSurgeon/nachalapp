@@ -8,6 +8,8 @@ use App\Models\MemberNote;
 use App\Models\Ministry;
 use App\Models\Title;
 use App\Models\User;
+use App\Support\Areas;
+use App\Support\DigitalAddress;
 use App\Support\MemberPhoto;
 use App\Support\PhoneNumber;
 use App\Support\Relatives;
@@ -44,6 +46,10 @@ class MemberController extends Controller
             'last_name' => ['required', 'string', 'max:80'],
             'gender' => ['required', Rule::in(array_keys(config('nachal.genders')))],
             'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after:1900-01-01'],
+            'area_id' => ['nullable', 'integer'],
+            'directions' => ['nullable', 'string', 'max:300'],
+            'digital_address' => ['nullable', 'string', 'max:20'],
+            // Sent instead of area_id by phones on an older version of the app, which typed the place.
             'location' => ['nullable', 'string', 'max:120'],
             'phone' => ['nullable', 'string', 'max:30'],
             'email' => ['nullable', 'email', 'max:120'],
@@ -59,6 +65,7 @@ class MemberController extends Controller
             'date_of_birth.before_or_equal' => 'The date of birth cannot be in the future.',
             'photo.max' => 'That photo is larger than 12 MB. Choose a smaller one.',
             'email.email' => 'That doesn\'t look like an email address.',
+            'directions.max' => 'Keep the directions to 300 characters or fewer.',
         ]);
 
         // Stored one way (+233241234567) however it was typed, so call and WhatsApp links work.
@@ -67,6 +74,14 @@ class MemberController extends Controller
             $phone = PhoneNumber::normalize($data['phone']);
             if ($phone === null) {
                 throw ValidationException::withMessages(['phone' => 'That doesn\'t look like a phone number. Type it like 0241234567.']);
+            }
+        }
+
+        $digitalAddress = null;
+        if (filled($data['digital_address'] ?? null)) {
+            $digitalAddress = DigitalAddress::normalize($data['digital_address']);
+            if ($digitalAddress === null) {
+                throw ValidationException::withMessages(['digital_address' => "That doesn't look like a Ghana Post digital address. Type it like GA-123-4567."]);
             }
         }
 
@@ -81,7 +96,7 @@ class MemberController extends Controller
             ]);
         }
 
-        $member = DB::transaction(function () use ($request, $data, $member, $id, $phone, $ministryIds, $user) {
+        $member = DB::transaction(function () use ($request, $data, $member, $id, $phone, $digitalAddress, $ministryIds, $user) {
             if ($member === null) {
                 $member = new Member;
                 $member->id = $id;
@@ -96,7 +111,6 @@ class MemberController extends Controller
                 'last_name' => trim($data['last_name']),
                 'gender' => $data['gender'],
                 'date_of_birth' => $data['date_of_birth'] ?? null,
-                'location' => isset($data['location']) ? trim($data['location']) : null,
                 'phone' => $phone,
                 'email' => filled($data['email'] ?? null) ? strtolower(trim($data['email'])) : null,
             ]);
@@ -121,8 +135,28 @@ class MemberController extends Controller
                 $member->title_id = $titleId && Title::whereKey($titleId)->exists() ? (int) $titleId : null;
             }
 
+            // Where they live. Each part changes only when sent, so a change queued on an older
+            // version of the app (which sent only the typed place) can't clear the others.
+            if (array_key_exists('area_id', $data)) {
+                // An area merged while the phone was offline leads to the area it went into.
+                $area = Areas::resolve($data['area_id']);
+                $member->area_id = $area?->id;
+                $member->location = $area?->name;
+            } elseif (array_key_exists('location', $data)) {
+                $area = filled($data['location']) ? Areas::findOrCreate($data['location']) : null;
+                $member->area_id = $area?->id;
+                $member->location = $area?->name;
+            }
+            if (array_key_exists('directions', $data)) {
+                $member->directions = filled($data['directions']) ? trim($data['directions']) : null;
+            }
+            if (array_key_exists('digital_address', $data)) {
+                $member->digital_address = $digitalAddress;
+            }
+
             // Always bump updated_at so a change to ministries alone still reaches other phones.
             $member->updated_by = $request->user()->id;
+            $member->edited_at = now();
             $member->updated_at = now();
             $member->save();
 

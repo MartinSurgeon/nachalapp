@@ -19,6 +19,7 @@ import { displayPhone } from '../phone';
 import { syncState } from '../sync';
 import { byName, fullName, people } from '../util';
 import { titleOf } from '../title-store';
+import { placeOf } from '../area-store';
 
 const GROUP_KEY = 'nachal.groupBy';
 
@@ -69,14 +70,16 @@ const filtered = computed(() => {
     const q = normalize(query.value.trim());
     return (members.value ?? [])
         .filter((m) => !ministry.value || m.ministry_ids?.includes(ministry.value))
-        .filter((m) => !q || normalize(`${fullName(m)} ${titleOf(m)?.name ?? ''} ${m.location ?? ''}`).includes(q) || phoneMatches(m, q))
+        .filter((m) => !q || normalize(`${fullName(m)} ${titleOf(m)?.name ?? ''} ${placeOf(m)}`).includes(q) || phoneMatches(m, q))
         .sort(byName);
 });
 
 
-// How the list is arranged: by name (like a phone's contacts), location, family and more.
-// Remembered on this phone.
-const groupBy = ref(GROUPINGS.some((g) => g.key === localStorage.getItem(GROUP_KEY)) ? localStorage.getItem(GROUP_KEY) : 'name');
+// How the list is arranged: by name (like a phone's contacts), area, family and more.
+// Remembered on this phone. A link can ask for one (?group=location, from the Areas page).
+const asked = GROUPINGS.some((g) => g.key === route.query.group) ? String(route.query.group) : null;
+if (asked) localStorage.setItem(GROUP_KEY, asked);
+const groupBy = ref(asked ?? (GROUPINGS.some((g) => g.key === localStorage.getItem(GROUP_KEY)) ? localStorage.getItem(GROUP_KEY) : 'name'));
 const choosingGroup = ref(false);
 const grouping = computed(() => GROUPINGS.find((g) => g.key === groupBy.value));
 
