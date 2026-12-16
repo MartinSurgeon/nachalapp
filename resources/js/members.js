@@ -3,7 +3,7 @@ import { requestSync } from './sync';
 import { uuid } from './util';
 import { DEFAULT_RELATIVES, inverseOf } from './relatives';
 
-const FIELDS = ['title_id', 'first_name', 'last_name', 'gender', 'date_of_birth', 'location', 'phone', 'email'];
+const FIELDS = ['title_id', 'first_name', 'last_name', 'gender', 'date_of_birth', 'area_id', 'directions', 'digital_address', 'phone', 'email'];
 
 /**
  * Save a member on this device straight away, and queue the change for upload.
@@ -26,6 +26,12 @@ export async function saveMember(input, { photo = null, removePhoto = false, rel
     for (const key of FIELDS) {
         const value = typeof input[key] === 'string' ? input[key].trim() : input[key];
         data[key] = value === '' || value === undefined ? null : value;
+    }
+    // A record from before areas, saved without choosing one: send the place as it was typed,
+    // so the server puts them in that area instead of clearing it.
+    if (data.area_id === null && input.legacy_location) {
+        delete data.area_id;
+        data.location = input.legacy_location;
     }
 
     await db.transaction('rw', db.members, db.outbox, db.photos, async () => {

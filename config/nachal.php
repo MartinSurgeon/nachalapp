@@ -69,8 +69,8 @@ return [
             'default' => false,
         ],
         'manage_ministries' => [
-            'label' => 'Manage ministries and titles',
-            'hint' => 'Add and rename ministries, and titles such as Reverend. Only administrators delete them.',
+            'label' => 'Manage ministries, titles and areas',
+            'hint' => 'Add and rename ministries, titles such as Reverend, and areas such as Adenta. Only administrators delete them.',
             'default' => false,
         ],
         'archive_members' => [

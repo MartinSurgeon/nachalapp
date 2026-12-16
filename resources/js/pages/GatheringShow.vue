@@ -13,6 +13,7 @@ import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { toast } from '../toast';
 import { byName, dayAndDate } from '../util';
+import { placeOf } from '../area-store';
 
 /*
   Taking attendance: tap a person to mark them present, tap again to undo.
@@ -60,7 +61,7 @@ const sections = computed(() => {
     const q = normalize(query.value.trim());
     const list = (members.value ?? [])
         .filter((m) => show.value === 'all' || (show.value === 'present') === present.value.has(m.id))
-        .filter((m) => !q || normalize(`${m.first_name} ${m.last_name} ${m.location ?? ''}`).includes(q))
+        .filter((m) => !q || normalize(`${m.first_name} ${m.last_name} ${placeOf(m)}`).includes(q))
         .sort(byName);
     const ministryId = gathering.value?.ministry_id;
     if (!ministryId || !ministry.value) return [{ key: 'all', title: '', members: list }];
@@ -181,7 +182,7 @@ async function remove() {
                             <MemberPhoto :member="m" :size="44" />
                             <span class="min-w-0 flex-1">
                                 <span class="block truncate font-semibold"><PersonName :member="m" /></span>
-                                <span v-if="m.location" class="block truncate text-meta text-ink-soft">{{ m.location }}</span>
+                                <span v-if="placeOf(m)" class="block truncate text-meta text-ink-soft">{{ placeOf(m) }}</span>
                             </span>
                             <span
                                 class="grid size-9 shrink-0 place-items-center rounded-full"

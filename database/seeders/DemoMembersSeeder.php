@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Gathering;
 use App\Models\Member;
 use App\Models\Ministry;
+use App\Support\Areas;
 use App\Support\GatheringId;
 use App\Support\Relatives;
 use Illuminate\Database\Seeder;
@@ -48,7 +49,9 @@ class DemoMembersSeeder extends Seeder
         $n = 0;
         foreach ($people as $key => [$first, $last, $gender, $dob, $location]) {
             $n++;
-            $member = Member::create([
+            $area = Areas::findOrCreate($location);
+            $member = new Member;
+            $member->forceFill([
                 // Made-up numbers in one block (020 000 01xx) and example.com addresses, not real people.
                 'phone' => sprintf('+2332000001%02d', $n),
                 'email' => $n % 3 === 0 ? null : strtolower("{$first}.{$last}@example.com"),
@@ -56,8 +59,9 @@ class DemoMembersSeeder extends Seeder
                 'last_name' => $last,
                 'gender' => $gender,
                 'date_of_birth' => str_replace('-m-', sprintf('-%02d-', $month), $dob),
-                'location' => $location,
-            ]);
+                'area_id' => $area->id,
+                'location' => $area->name,
+            ])->save();
             $member->ministries()->sync(fake()->randomElements($ministryIds, fake()->numberBetween(1, 2)));
             $ids[$key] = $member->id;
         }

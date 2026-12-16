@@ -4,21 +4,27 @@ The member directory for Nachal Cathedral: a mobile-first web app for church wor
 
 **What changed lately, in plain words:** [docs/WHATS-NEW.md](docs/WHATS-NEW.md).
 
-Each member has a photo, first and last name, gender, date of birth, phone number, email, location, ministries and their **family in the church** (husband, wife, father, mother, son, daughter, brother, sister and more), each linked to that person's own page. A member's page has one-tap **Call, WhatsApp, Text and Email** buttons, and the search finds people by name, area or part of their phone number. The members list can be grouped by name, location, family, ministry, birthday month, age group or gender. The home screen shows this month's birthdays.
+Each member has a photo, first and last name, gender, date of birth, phone number, email, where they live (area, directions to the house and Ghana Post digital address), ministries and their **family in the church** (husband, wife, father, mother, son, daughter, brother, sister and more), each linked to that person's own page. A member's page has one-tap **Call, WhatsApp, Text and Email** buttons, and the search finds people by name, area or part of their phone number. The members list can be grouped by name, area, family, ministry, birthday month, age group or gender. The home screen shows this month's birthdays.
 
 **Attendance** is taken on the phone, with or without internet: pick the service, tap the people who came, and count visitors. The app then lists the people who haven't come lately, with buttons to call them.
 
 **Text messages** go to everyone, a ministry, an area, the people not seen lately, or people you pick, from the church's SMSOnlineGH account (sender ID NACHAL CATH). Each person's first name can be put in the text. Birthday texts can go out by themselves each morning.
 
-Only phone numbers an administrator has added can sign in. **Administrators** can do everything. **Workers** look people up, plus whatever an administrator switches on for each of them: taking attendance, adding and editing members, sending texts, managing ministries and titles. Deleting members, ministries, titles and attendance lists stays with administrators.
+Only phone numbers an administrator has added can sign in. **Administrators** can do everything. **Workers** look people up, plus whatever an administrator switches on for each of them: taking attendance, adding and editing members, sending texts, managing ministries, titles and areas. Deleting members, ministries, titles, areas and attendance lists stays with administrators.
 
 **Titles** such as Bishop (Bp.), Reverend (Rev.), Pastor (Ps.) and Minister Shepherd (MS) go before a member's name everywhere: lists, search, their page, and the greeting in texts ("Hello Rev. Kwame"). Each title keeps its own colour, picked when it is added (the colour the other titles use least) and stored with it. Titles are added, renamed and deleted from Ministries, then Titles. The four above are created by the migration, so a new install has them.
+
+**Areas** such as Adenta or Kasoa are a list the church keeps (Account, then Church, then Areas), so everyone in Adenta is filed under the same Adenta and a text to "an area" reaches them all. On a member's form, **Where they live** has three parts: the Area, picked from that list with a search; **Directions to the house** ("Behind the Methodist school, blue gate"), typed freely; and their **Ghana Post digital address** (GA-123-4567), checked and written one way however it's typed, with a Copy button on their page for the GhanaPostGPS app. Two names that differ only in capitals or spaces count as one area. Names so close they may be one place ("Adenta" and "Adentan") are pointed out on the Areas page, with Merge (everyone moves into one, the other comes off the list) and They're different. Adding, renaming and merging areas needs the "Manage ministries, titles and areas" switch; deleting one is for administrators, and its people stay with no area. An area merged while a phone was offline still works: the change lands in the area it went into. The places typed before areas existed became the first list when the migration ran (`app/Support/Areas.php`); each record's old `location` column still holds its area's name, for phones on an older version of the app.
+
+**Who did what:** the bottom of a member's page says who added them and who last changed their details ("Added by Grace Boateng on 3 December 2026. Last changed by Kofi Mensah on 10 December 2026."), so you know whom to ask about a mistake. Renaming a title or an area, or linking a relative, doesn't count as changing someone's details. In Workers, each person's sheet says who added them. The name is left out when that worker has since been removed, and for workers added before this was recorded.
 
 **Photos:** tapping a member's picture opens it full screen with Call and WhatsApp; people allowed to edit members can change or remove it there. A new photo, from here or the member form, first opens a framing screen: drag and pinch (or use the slider) until the face is in the circle. The app saves that square, so faces sit in the middle of every round picture.
 
 The colours (purple `#7B1288`) and the arch-and-cross mark come from the Nachal Cathedral logo; the typeface is Sora. The app icons are made from the logo in `public/icons`. The page is a flat, softly tinted colour with a fine grain, like good paper (`resources/images/grain.svg`).
 
-**Light and dark:** Account, then Appearance: Automatic (follows the phone), Light or Dark. The choice is kept on each phone. `nachal-mark-solid.png` and `nachal-logo-solid.png` are the logo with its cut-out cross filled white, so it stays white on the dark background; `nachal-logo-dark.png` has light lettering for dark mode. The original logo files are unchanged.
+**The Account page** has three groups: **You** (your name, role, what you can do, Change password), **Church** (only the settings you can open: Workers, Text messages, Ministries, Titles, Areas) and **This phone** (sync, Appearance, installing the app), then Sign out.
+
+**Light and dark:** Account, then This phone, then Appearance: Automatic (follows the phone), Light or Dark. The choice is kept on each phone. `nachal-mark-solid.png` and `nachal-logo-solid.png` are the logo with its cut-out cross filled white, so it stays white on the dark background; `nachal-logo-dark.png` has light lettering for dark mode. The original logo files are unchanged.
 
 Built with Laravel 12 (PHP 8.2+), MySQL, Vue 3 and Tailwind CSS 4.
 
@@ -49,7 +55,7 @@ People sign in with their **phone number and password**, and only numbers an adm
 
 **Forgotten password:** an administrator opens the worker in Workers and taps Give a new sign-in code. The old password stops working and the worker is signed out everywhere.
 
-**What each worker can do:** open the worker in Workers and flip the switches: Take attendance (on for new workers), Add and edit members, Send text messages, Manage ministries and titles (add and rename them; deleting stays with administrators), Archive and bring back members. Every worker can look people up and write follow-up notes. A change reaches the worker's phone at its next sync (within a minute while the app is open), and the server checks every change it receives, so a switched-off permission stops working straight away.
+**What each worker can do:** open the worker in Workers and flip the switches: Take attendance (on for new workers), Add and edit members, Send text messages, Manage ministries, titles and areas (add and rename them, and merge areas; deleting stays with administrators), Archive and bring back members. Every worker can look people up and write follow-up notes. A change reaches the worker's phone at its next sync (within a minute while the app is open), and the server checks every change it receives, so a switched-off permission stops working straight away.
 
 **Ministry leaders** are a third kind of sign-in. When an administrator adds one (or makes a worker a leader), they choose the ministries that person leads. A leader sees **only the members of those ministries**: nobody else reaches their phone, not even as a family link or in an attendance list. They also see services and their own ministries' meetings, but not other ministries' meetings, and only the texts they sent themselves. Their own switches, for their members only: Take attendance (on for new leaders), Change their members' details, Add new people (someone they add must go into one of their ministries), Send texts to their members. Every leader can look up their members and write follow-up notes. When a leader edits someone, only the leader's own ministries change; the person stays in any others. When the people a leader may see change (someone joins or leaves their ministry, is archived, or the leader is given another ministry), their phone downloads everything again at its next sync and drops anyone they may no longer see. The server checks every request, so a leader can't open or change anyone outside their ministries even by typing an address.
 
@@ -83,7 +89,7 @@ Numbers from other countries work when typed with `+` or `00`. Members' own phon
 
 Attendance works offline too, and several ushers can mark the same service on different phones at once (see below).
 
-When two people edit the same member offline, the last one to upload wins. Family links are only sent when they were changed, so editing someone's location on one phone can't undo a link added on another.
+When two people edit the same member offline, the last one to upload wins. Family links are only sent when they were changed, so editing where someone lives on one phone can't undo a link added on another.
 
 ## Archiving and follow-up notes
 
@@ -166,7 +172,7 @@ Member photos are stored privately in `storage/app/private/members` and are only
 php artisan test
 ```
 
-Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), titles (the starting four, giving and removing them, colours, who may change them, texts greeting people with their title), archiving (its own permission, reasons, retries, no texts for archived people), follow-up notes (who reads confidential ones, notes made confidential later vanishing from other phones, only the writer editing), ministry leaders (seeing only their members, ministries, family links, meetings and texts; downloading everything again when their members change; adding people only into their ministries; edits leaving other ministries alone), and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
+Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), titles (the starting four, giving and removing them, colours, who may change them, texts greeting people with their title), archiving (its own permission, reasons, retries, no texts for archived people), follow-up notes (who reads confidential ones, notes made confidential later vanishing from other phones, only the writer editing), ministry leaders (seeing only their members, ministries, family links, meetings and texts; downloading everything again when their members change; adding people only into their ministries; edits leaving other ministries alone), areas (typed places becoming one tidy list, no duplicates, merging and deleting, offline phones following a merge, changes from an older version of the app, digital addresses), who added and last changed each member and worker, and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
 
 ## Where things are
 
@@ -178,6 +184,7 @@ Covers sign-in by phone number (in every common format), adding workers with one
 | `app/Support/Relatives.php` | keeps family links in step on both people |
 | `app/Support/MemberPhoto.php` | resizes photos and strips their location data |
 | `app/Support/PhoneNumber.php` | reads phone numbers typed any way, for sign-in and members |
+| `app/Support/Areas.php`, `DigitalAddress.php` | comparing area names, following merges, turning typed places into areas; Ghana Post addresses written one way |
 | `app/Support/GatheringId.php` | makes an attendance list's id from its name and date (the same as `resources/js/attendance.js`) |
 | `routes/api.php` | the JSON endpoints (under `/api`) |
 | `resources/js/pages/` | the screens |
@@ -188,6 +195,8 @@ Covers sign-in by phone number (in every common format), adding workers with one
 | `resources/css/app.css` | colours (light and dark), type, the background and the pebble shapes |
 | `resources/js/theme.js` | the Automatic / Light / Dark setting |
 | `resources/js/titles.js`, `title-store.js` | titles: changes, and the short form and colour shown before names |
+| `resources/js/areas.js`, `area-store.js`, `components/AreaPicker.vue`, `pages/Areas.vue` | areas: changes, look-alike names, the picker on the member form, and the Areas page |
+| `resources/js/components/ScrollRow.vue` | rows of chips that slide sideways with a finger, the mouse wheel, a drag or the arrows |
 | `resources/js/components/PhotoViewer.vue`, `PhotoFramer.vue` | the full-screen photo, and framing the face in a new photo |
 | `resources/js/components/SwipeRow.vue` | swipe, press and hold, double-click and right-click on a list row |
 | `resources/js/components/ArchiveSheet.vue`, `pages/Archived.vue`, `members.js` | archiving and bringing back, offline |

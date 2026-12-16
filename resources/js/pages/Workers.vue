@@ -10,7 +10,7 @@ import { useLiveQuery } from '../live';
 import { errorMessage, isNetworkError } from '../api';
 import { addWorker, listWorkers, newCode, removeWorker, updateWorker } from '../workers';
 import { toast } from '../toast';
-import { goBack } from '../util';
+import { formatDate, goBack, localYmd } from '../util';
 
 /*
   Administrators decide who can sign in. Adding a worker gives a one-time code
@@ -78,7 +78,7 @@ const DOES = {
         take_attendance: 'takes attendance',
         edit_members: 'adds and edits members',
         send_messages: 'sends texts',
-        manage_ministries: 'manages ministries and titles',
+        manage_ministries: 'manages ministries, titles and areas',
         archive_members: 'archives members',
     },
     leader: {
@@ -308,6 +308,13 @@ async function remove() {
 }
 
 const isMe = (worker) => worker?.id === auth.user?.id;
+
+// "Added by Pastor John on 1 December 2026". The name is missing for the first administrator,
+// and when whoever added them has since been removed.
+function addedLine(worker) {
+    const on = formatDate(localYmd(worker.added_at));
+    return worker.added_by_name ? `Added by ${worker.added_by_name} on ${on}` : `Added on ${on}`;
+}
 </script>
 
 <template>
@@ -500,6 +507,7 @@ const isMe = (worker) => worker?.id === auth.user?.id;
                 <p class="mt-1 text-ink-soft">
                     {{ selected.phone_display ?? selected.phone }}, {{ ROLE_NAMES[selected.role] ?? selected.role }}
                 </p>
+                <p v-if="selected.added_at" class="mt-0.5 text-meta text-ink-soft">{{ addedLine(selected) }}</p>
 
                 <p v-if="isMe(selected)" class="mt-5">
                     This is you. Change your password from the Account page.

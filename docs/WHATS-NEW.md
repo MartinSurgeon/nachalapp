@@ -5,7 +5,119 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
-## 17 December 2026: long pop-ups no longer hide their top on a phone
+## 16 December 2026 (late): where members live, who did what, and a tidier Account page
+
+### Where they live: an area, directions and a digital address
+
+**What changed.** "Location" used to be one box that anyone typed into however they liked. So one worker
+typed "Adenta", another "adenta" and another "Adentan". The app saw three different places. Grouping people
+by place split them up, and a text to "Adenta" missed some of them.
+
+Now a member's form has a section called **Where they live**, in three parts:
+
+- **Area.** You pick it from the church's list of areas instead of typing it. There's a search box, so in a
+  long list you type "kas" and Kasoa is right there. Everyone in Adenta is filed under the same Adenta.
+- **Directions to the house.** Type anything that helps a visitor find them: "Behind the Methodist school,
+  blue gate".
+- **Ghana Post digital address**, if they have one, such as GA-123-4567. However it's typed ("ga1234567",
+  "GA 123 4567"), the app writes it one way. On their page, a **Copy** button copies it, so you can paste it
+  into the GhanaPostGPS app and find the house.
+
+**A real-life example.** Brother Kofi has stopped coming, and Deaconess Grace wants to visit him. His page
+says: Area Weija; Directions "Behind the Methodist school, blue gate"; digital address GA-123-4567. She taps
+Copy, opens the GhanaPostGPS app, pastes it, and walks straight to the blue gate.
+
+**What happened to the places already typed.** You don't have to type them again. When the live site
+updates, every place already typed becomes an area in the list. Spellings that differ only in capitals or
+spaces ("adenta", "Adenta ") become one area, written neatly: "Adenta".
+
+**Tidying up spellings that are close.** Some names are so close they may be the same place, like "Adenta"
+and "Adentan". The **Areas** page (on the Account page, under Church) points them out and asks: "Are they
+the same place?"
+
+- **Merge into Adenta** moves everyone in Adentan into Adenta, and Adentan comes off the list. The app asks
+  first, and tells you how many people move.
+- **They're different** keeps both, and the question doesn't come back on that phone.
+
+Places with different numbers, like "Community 1" and "Community 2", are never treated as the same place.
+
+The Areas page also says how many people have no area yet. Tap **See who** for the list, so you can fill
+them in one by one.
+
+**If an area is missing.** On the member form, type it in the area search. If you're allowed to manage
+areas, a button says "Add “Weija” as a new area" (this needs the internet). If you aren't, the app says an
+administrator can add it, and that you can write the place in Directions for now.
+
+**Phones that haven't updated yet** keep working. If one of them saves a typed place the old way, the app
+puts the person in the matching area, or adds a new area for that place.
+
+**Who can do what with areas:**
+
+| What | Who can do it |
+| --- | --- |
+| Choose someone's area | Anyone allowed to add or change members (a ministry leader only for their own members) |
+| Add, rename and merge areas | Administrators, and workers with the switch **Manage ministries, titles and areas** |
+| Delete an area | Administrators only. The people in it stay in the directory, with no area. |
+
+The switch that used to be called "Manage ministries and titles" is the same switch with a new name, now
+covering areas too. So a worker who already had it can now also add, rename and merge areas.
+
+### Who did what
+
+**What changed.** Near the bottom of every member's page, under the follow-up notes, the app now says who
+added them and who last changed their details. In **Workers**, tapping a worker shows who added them and
+when.
+
+**A real-life example.** Sister Ama's phone number is wrong, and the pastor wants to know where the mistake
+came from. At the bottom of her page it says: "Added by Grace Boateng on 3 December 2026. Last changed by
+Kofi Mensah on 10 December 2026." So the pastor knows to ask Kofi.
+
+Good to know:
+
+- The app writes this down by itself. Nobody can edit it or hide it.
+- Renaming a title or an area, or linking a relative, doesn't count as changing someone's details. "Last
+  changed" means someone actually edited that person.
+- For people added before today, the name shows if they were added through the app. If someone was put in
+  another way, it says only the date, such as "Added on 3 December 2026".
+- For workers, who added them wasn't recorded before today, so older workers show only the date.
+- If a worker is later removed from Workers, their name no longer shows: you'll see just the date.
+
+### The Account page, tidied into three groups
+
+**What changed.** The Account page used to be one long list. Your details, church settings and phone
+settings were all mixed together. Now it has three groups, so each thing is where you'd look for it:
+
+- **You:** your name, phone number and role (Administrator, Worker or Ministry leader). Under it, one
+  sentence says what you can do, then **Change password**.
+- **Church:** the church settings, but only the ones you're allowed to open: Workers, Text messages,
+  Ministries, Titles and Areas. A choir leader who can't send texts doesn't see this group at all.
+- **This phone:** whether it's online, what's waiting to upload, **Sync now**, the Appearance buttons
+  (Automatic, Light or Dark), and installing the app.
+
+**Sign out** stays at the very end. Nobody gained or lost any power: only the layout changed.
+
+### Easier to read and to tap
+
+These come from checking the new screens against the accessibility rules that apps follow (WCAG). They help
+people with big text, older eyes or big thumbs:
+
+- **Round buttons are a little taller** (ministries, titles and the like), so they're easier to hit with a
+  thumb.
+- **The grey hint text inside empty boxes is easier to read**, such as "Search or type an area", in light
+  and dark mode.
+- **Big text works.** If someone has very large text switched on in their phone's settings, nothing runs off
+  the side of the screen any more:
+  - in a row like "Phone 020 000 0103", the number moves under the word "Phone" when there isn't room;
+  - buttons let their words go onto two lines;
+  - the tab labels at the bottom shorten instead of overlapping.
+
+**A real-life example.** Mama Esi, who keeps the church records, has the largest text size on her phone. She
+opens Account and can read every line. The three Appearance buttons stack one under the other instead of
+being cut off.
+
+---
+
+## 16 December 2026: long pop-ups no longer hide their top on a phone
 
 **What changed.** Some pop-ups that slide up from the bottom of the screen are taller than a phone, such as
 "Add a worker". They used to grow past the top of the screen, so the name and phone boxes were out of reach.

@@ -27,7 +27,7 @@ class WorkerController extends Controller
     {
         Gate::authorize('manage');
 
-        $workers = User::with('ledMinistries')->orderBy('name')->get()->map(fn (User $user) => self::payload($user));
+        $workers = User::with(['ledMinistries', 'createdBy:id,name'])->orderBy('name')->get()->map(fn (User $user) => self::payload($user));
 
         return response()->json([
             'workers' => $workers,
@@ -65,8 +65,13 @@ class WorkerController extends Controller
         $code = self::newCode();
         $user = new User(['name' => trim($data['name']), 'phone' => $phone, 'role' => $data['role']]);
         $permissions = $data['permissions'] ?? self::defaultsFor($data['role']);
-        DB::transaction(function () use ($user, $code, $permissions, $data, $ministryIds) {
-            $user->forceFill(['password' => $code, 'must_set_password' => true, 'permissions' => self::ordered($permissions, $data['role'])])->save();
+        DB::transaction(function () use ($request, $user, $code, $permissions, $data, $ministryIds) {
+            $user->forceFill([
+                'password' => $code,
+                'must_set_password' => true,
+                'permissions' => self::ordered($permissions, $data['role']),
+                'created_by' => $request->user()->id,
+            ])->save();
             self::leadMinistries($user, $ministryIds);
         });
 
@@ -239,6 +244,8 @@ class WorkerController extends Controller
             'ministry_names' => $user->ledMinistries->sortBy('name')->pluck('name')->values()->all(),
             'has_signed_in' => ! $user->must_set_password,
             'added_at' => $user->created_at?->toIso8601String(),
+            // Missing for the first administrator, and when whoever added them has since been removed.
+            'added_by_name' => $user->createdBy?->name,
         ];
     }
 }

@@ -6,6 +6,7 @@ import PersonName from './PersonName.vue';
 import Sheet from './Sheet.vue';
 import { relativeChoices } from '../relatives';
 import { byName, fullName } from '../util';
+import { placeOf } from '../area-store';
 
 /*
   Adding a relative takes two taps: first the word (Husband, Mother, Brother...),
@@ -74,7 +75,7 @@ const candidates = computed(() => {
     return props.members
         .filter((m) => !excluded.has(m.id))
         .filter((m) => !choice.value.gender || m.gender === choice.value.gender)
-        .filter((m) => !q || fullName(m).toLowerCase().includes(q) || (m.location ?? '').toLowerCase().includes(q))
+        .filter((m) => !q || fullName(m).toLowerCase().includes(q) || placeOf(m).toLowerCase().includes(q))
         .sort(byName);
 });
 </script>
@@ -126,7 +127,7 @@ const candidates = computed(() => {
                         <MemberPhoto :member="m" :size="44" />
                         <span class="min-w-0 flex-1">
                             <span class="block truncate font-semibold"><PersonName :member="m" /></span>
-                            <span v-if="m.location" class="block truncate text-meta text-ink-soft">{{ m.location }}</span>
+                            <span v-if="placeOf(m)" class="block truncate text-meta text-ink-soft">{{ placeOf(m) }}</span>
                         </span>
                     </button>
                 </li>

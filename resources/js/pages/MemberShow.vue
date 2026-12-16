@@ -10,7 +10,7 @@ import PersonName from '../components/PersonName.vue';
 import PhotoViewer from '../components/PhotoViewer.vue';
 import Sheet from '../components/Sheet.vue';
 import TopBar from '../components/TopBar.vue';
-import { can } from '../auth';
+import { auth, can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { deleteMember, restoreMember } from '../members';
@@ -23,7 +23,8 @@ import { contactLinks, displayPhone } from '../phone';
 import { personSummary } from '../attendance-report';
 import { pendingPhotoUrl } from '../photos';
 import { titleColour, titleOf } from '../title-store';
-import { addDays, ageOn, dayAndDate, daysAgo, formatDate, fullName, todayYmd } from '../util';
+import { placeOf } from '../area-store';
+import { addDays, ageOn, dayAndDate, daysAgo, formatDate, fullName, localYmd, todayYmd } from '../util';
 
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
@@ -63,6 +64,31 @@ const attendance = useLiveQuery(
     },
     () => props.id,
 );
+
+const place = computed(() => placeOf(member.value));
+
+// Copied for the GhanaPostGPS app, which finds the house from it.
+async function copyDigitalAddress() {
+    try {
+        await navigator.clipboard.writeText(member.value.digital_address);
+        toast('Digital address copied. Paste it into the GhanaPostGPS app to find the house.', { timeout: 5000 });
+    } catch {
+        toast("Couldn't copy it. Press and hold the address to copy it yourself.", { tone: 'error' });
+    }
+}
+
+// Who added them and who last changed their details, so you know whom to ask about a mistake.
+const history = computed(() => {
+    const m = member.value;
+    if (!m?.created_at) return [];
+    const on = (iso) => formatDate(localYmd(iso));
+    // Added on this phone and not uploaded yet: the server hasn't recorded it, but we know who did.
+    const addedBy = m.added_by_name ?? (m._pending && !('edited_at' in m) ? auth.user?.name : null);
+    const lines = [addedBy ? `Added by ${addedBy} on ${on(m.created_at)}` : `Added on ${on(m.created_at)}`];
+    const changedLater = m.edited_at && new Date(m.edited_at) - new Date(m.created_at) > 60_000;
+    if (changedLater && m.changed_by_name) lines.push(`Last changed by ${m.changed_by_name} on ${on(m.edited_at)}`);
+    return lines;
+});
 
 const birthday = computed(() => {
     const dob = member.value?.date_of_birth;
@@ -244,8 +270,23 @@ async function remove() {
                     <dd>{{ options.genders[member.gender] ?? member.gender }}</dd>
                 </div>
                 <div class="fact">
-                    <dt>Location</dt>
-                    <dd :class="!member.location && 'text-ink-soft'">{{ member.location || 'Not added' }}</dd>
+                    <dt>Area</dt>
+                    <dd :class="!place && 'text-ink-soft'">{{ place || 'Not added' }}</dd>
+                </div>
+                <div v-if="member.directions" class="fact">
+                    <dt>Directions</dt>
+                    <dd class="min-w-0 break-words whitespace-pre-line">{{ member.directions }}</dd>
+                </div>
+                <div v-if="member.digital_address" class="fact">
+                    <dt>Digital address</dt>
+                    <dd class="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+                        <span class="font-semibold tracking-wide select-all">{{ member.digital_address }}</span>
+                        <button type="button" class="btn btn-quiet -my-2.5 -mr-3 min-h-11 px-3" @click="copyDigitalAddress">
+                            <Icon name="copy" class="size-5" />
+                            Copy
+                            <span class="sr-only">the digital address</span>
+                        </button>
+                    </dd>
                 </div>
                 <div class="fact">
                     <dt>Attendance</dt>
@@ -298,6 +339,10 @@ async function remove() {
             </section>
 
             <FollowUps :member="member" @write="writeNote" @edit="editNote" @remove="removingNote = $event" />
+
+            <p v-if="history.length" class="mt-10 text-meta text-ink-soft">
+                <span v-for="line in history" :key="line" class="block">{{ line }}.</span>
+            </p>
 
             <div class="mt-8 flex flex-col items-start gap-1">
                 <button v-if="canArchive && !member.archived_at" type="button" class="btn btn-quiet -ml-3 text-umber" @click="archiving = true">
