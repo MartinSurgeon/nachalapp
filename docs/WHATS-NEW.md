@@ -5,6 +5,19 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 17 December 2026: long pop-ups no longer hide their top on a phone
+
+**What changed.** Some pop-ups that slide up from the bottom of the screen are taller than a phone, such as
+"Add a worker". They used to grow past the top of the screen, so the name and phone boxes were out of reach.
+Now a tall pop-up stops just below the top of the screen and scrolls inside itself, and its title stays
+pinned at the top while you scroll.
+
+**A real-life example.** The pastor taps "Add a worker" on a small phone. The Name box is right there at the
+top. After switching on what the new worker can do, the pastor scrolls down inside the pop-up to the Add
+button, and the title "Add a worker" stays in view the whole time.
+
+---
+
 ## 16 December 2026 (night): the ministry buttons scroll on a computer
 
 **What changed.** The row of buttons above the members list (Everyone, Children's ministry, Choir, Evangelism…)
