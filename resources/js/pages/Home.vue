@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import BackupNotice from '../components/BackupNotice.vue';
 import Icon from '../components/Icon.vue';
 import Logo from '../components/Logo.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
@@ -98,6 +99,7 @@ const recent = computed(() =>
                 Send a text message
             </RouterLink>
 
+            <BackupNotice class="mt-8" />
             <NotSeenCard v-if="notSeen.length" :list="notSeen" :weeks="weeks" class="mt-8" />
 
             <section v-if="members.length" class="mt-10" aria-labelledby="birthdays-heading">

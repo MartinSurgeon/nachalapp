@@ -63,3 +63,9 @@ Artisan::command('nachal:user {phone} {--name=} {--role=admin} {--password=}', f
 */
 Schedule::command('nachal:birthday-texts')->dailyAt(config('nachal.sms.birthday_time'))->withoutOverlapping();
 Schedule::command('nachal:birthday-texts')->dailyAt(config('nachal.sms.birthday_retry_time'))->withoutOverlapping();
+
+/*
+| A copy of the database every night, and of the member photos when they've changed. Uses the same
+| cron as the birthday texts. Administrators see on the Account page when the last copy was made.
+*/
+Schedule::command('nachal:backup')->dailyAt(config('nachal.backup.time'))->withoutOverlapping(120);

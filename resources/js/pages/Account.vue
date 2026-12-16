@@ -5,7 +5,10 @@ import Icon from '../components/Icon.vue';
 import PageHeader from '../components/PageHeader.vue';
 import Sheet from '../components/Sheet.vue';
 import { auth, can, logout } from '../auth';
+import { backupReport } from '../backup';
+import { getMeta } from '../db';
 import { install, isIos, promptInstall } from '../install';
+import { useLiveQuery } from '../live';
 import { dismissRejected, requestSync, syncState } from '../sync';
 import { setTheme, theme } from '../theme';
 import { timeAgo } from '../util';
@@ -29,6 +32,10 @@ const initials = computed(() => {
     const words = (auth.user?.name ?? '').trim().split(/\s+/).filter(Boolean);
     return words.length > 1 ? `${words[0][0]}${words.at(-1)[0]}`.toUpperCase() : (words[0]?.[0] ?? '').toUpperCase();
 });
+
+// When the last nightly backup was made. Only administrators are told.
+const backupStatus = useLiveQuery(() => getMeta('backup'));
+const backup = computed(() => (can('manage') ? backupReport(backupStatus.value) : null));
 
 const joinList = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 
@@ -155,6 +162,22 @@ async function signOut() {
                     </RouterLink>
                 </li>
             </ul>
+
+            <div v-if="backup?.ok" id="backups" class="flex items-start gap-3 border-b border-line py-3.5">
+                <Icon name="database" class="mt-0.5 size-5 shrink-0 text-brand" />
+                <p class="min-w-0 flex-1">
+                    <span class="block font-semibold">{{ backup.title }}</span>
+                    <span class="block text-meta text-ink-soft">{{ backup.detail }}</span>
+                </p>
+            </div>
+            <div v-else-if="backup" id="backups" class="mt-4 flex items-start gap-3 rounded-2xl border border-marigold/35 bg-marigold-soft px-4 py-3.5 text-umber">
+                <Icon name="alert" class="mt-0.5 size-5 shrink-0" />
+                <div class="min-w-0 flex-1">
+                    <p class="font-semibold">{{ backup.title }}</p>
+                    <p class="mt-0.5 text-meta">{{ backup.detail }}</p>
+                    <p v-if="backup.error" class="mt-2 rounded-lg bg-paper/70 px-2.5 py-1.5 text-meta [overflow-wrap:anywhere]">{{ backup.error }}</p>
+                </div>
+            </div>
         </section>
 
         <!-- This phone -->

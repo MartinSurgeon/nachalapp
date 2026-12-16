@@ -338,6 +338,8 @@ async function pull() {
         // Picks up permissions an administrator changed since this phone last synced.
         if (data.user && data.user.id === auth.user?.id) setUser(data.user);
         await setMeta('options', data.options);
+        // When the last nightly backup was made. Only administrators are told; for anyone else it's null.
+        await setMeta('backup', data.backup ? { ...data.backup, checked_at: data.server_time } : null);
         await setMeta('needs_full_pull', false);
     });
 
