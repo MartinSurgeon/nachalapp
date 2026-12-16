@@ -127,25 +127,41 @@ cd /home/<user>/nachalapp && /opt/alt/php83/usr/bin/php artisan schedule:run >> 
 
 Birthday texts only go out once an administrator switches them on under Text messages, at 7:00 and 12:00 Ghana time.
 
-**13. Nightly backup.** **Terminal** (put in the real password):
+**13. Nightly backup.** First save the database login where the backup can read it, in `~/.my.cnf`. In
+**Terminal**, paste this line and press Enter. It asks for the database password from step 3 (also `DB_PASSWORD` in
+`~/nachalapp/.env`): type it and press Enter. Nothing shows while you type, the password isn't kept in the
+Terminal's history, and any symbols in it are fine:
 
 ```
-printf "[client]\nuser=<user>_nachal\npassword=the password from step 3\n" > ~/.my.cnf
-chmod 600 ~/.my.cnf
+IFS= read -rsp 'Database password: ' P; echo; (umask 077; printf '[client]\nuser=<user>_nachal\npassword="%s"\n' "$(printf '%s' "$P" | sed 's/[\\"]/\\&/g')" > ~/.my.cnf); unset P
 ```
+
+Check it. The last line should be `-- Dump completed on …`. If it says "Access denied", the password was mistyped:
+run the line above again.
+
+```
+/usr/bin/mariadb-dump --defaults-extra-file=$HOME/.my.cnf --single-transaction <user>_nachal | tail -1
+```
+
+This server runs MariaDB, so the tool is `mariadb-dump`. The old name, `mysqldump`, still works for now but prints
+"Deprecated program name" and will be removed.
 
 cPanel → **Cron Jobs** → Common Settings **Once Per Day** → Command:
 
 ```
-mkdir -p ~/backups && /usr/bin/mysqldump --defaults-extra-file=$HOME/.my.cnf <user>_nachal | gzip > ~/backups/nachal-$(date +\%F).sql.gz && tar -czf ~/backups/nachal-photos-$(date +\%F).tar.gz -C ~/nachalapp/storage/app private && find ~/backups -name 'nachal-*' -mtime +30 -delete
+mkdir -p ~/backups && /usr/bin/mariadb-dump --defaults-extra-file=$HOME/.my.cnf --single-transaction <user>_nachal > ~/backups/nachal-$(date +\%F).sql && gzip -f ~/backups/nachal-$(date +\%F).sql && tar -czf ~/backups/nachal-photos-$(date +\%F).tar.gz -C ~/nachalapp/storage/app private && find ~/backups -name 'nachal-*' -mtime +30 -delete
 ```
 
-That keeps 30 days of the database and member photos in `~/backups`. Download the newest ones to another computer
-now and then: a backup on the same server is lost with the server.
+That keeps 30 days of the database and member photos in `~/backups`. Old copies are deleted only after that night's
+copy has worked, so a failing backup never removes the good ones. Put an email address at the top of the Cron Jobs
+page and cPanel emails you whenever a backup fails. Download the newest ones to another computer now and then: a
+backup on the same server is lost with the server.
 
 ## Every update
 
 1. On this computer, with everything committed: `.\scripts\release.ps1` (it builds the app and pushes `production`).
+   If the update changes the database, download a copy first: cPanel → **Backup** → **Download a MySQL Database
+   Backup** → `<user>_nachal`. No password is needed, and the copy ends up on your computer, away from the server.
 2. cPanel → **Git Version Control** → **Manage** → **Pull or Deploy** → **Update from Remote**, *then*
    **Deploy HEAD Commit**. (Deploy without Update from Remote re-deploys the old version.)
 3. Check: `cat ~/nachalapp/storage/app/deployed.txt` names the release you just made.
