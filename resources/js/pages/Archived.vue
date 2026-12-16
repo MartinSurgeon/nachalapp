@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import Icon from '../components/Icon.vue';
+import ScrollRow from '../components/ScrollRow.vue';
 import MemberActions from '../components/MemberActions.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PersonName from '../components/PersonName.vue';
@@ -76,7 +77,7 @@ const menuTarget = ref(null);
                     <Icon name="search" class="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-ink-soft" />
                     <input v-model="query" type="search" class="field-input pl-11" placeholder="Name" autocomplete="off" />
                 </label>
-                <div v-if="reasonCounts.length > 1" class="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-0.5" role="group" aria-label="Show people archived for a reason">
+                <ScrollRow v-if="reasonCounts.length > 1" class="mt-3" role="group" aria-label="Show people archived for a reason">
                     <button type="button" class="chip" :aria-pressed="!reason" @click="reason = null">All {{ archived.length }}</button>
                     <button
                         v-for="r in reasonCounts"
@@ -88,7 +89,7 @@ const menuTarget = ref(null);
                     >
                         {{ r.label }} ({{ r.count }})
                     </button>
-                </div>
+                </ScrollRow>
 
                 <p class="mt-4 text-meta text-ink-soft">{{ people(list.length) }}</p>
                 <ul class="mt-1 divide-y divide-line">

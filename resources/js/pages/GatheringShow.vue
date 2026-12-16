@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
+import ScrollRow from '../components/ScrollRow.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PersonName from '../components/PersonName.vue';
 import Sheet from '../components/Sheet.vue';
@@ -153,11 +154,11 @@ async function remove() {
                         <Icon name="close" class="size-5" />
                     </button>
                 </label>
-                <div class="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5" role="group" aria-label="Show">
+                <ScrollRow class="mt-3" role="group" aria-label="Show">
                     <button type="button" class="chip px-3.5 text-[0.9375rem]" :aria-pressed="show === 'all'" @click="show = 'all'">All {{ counts.all }}</button>
                     <button type="button" class="chip px-3.5 text-[0.9375rem]" :aria-pressed="show === 'present'" @click="show = 'present'">Present {{ counts.present }}</button>
                     <button type="button" class="chip px-3.5 text-[0.9375rem]" :aria-pressed="show === 'missing'" @click="show = 'missing'">Not marked {{ counts.missing }}</button>
-                </div>
+                </ScrollRow>
             </div>
 
             <p v-if="members && !members.length" class="mt-6 text-ink-soft">No one is in the directory yet, so there's no one to mark.</p>

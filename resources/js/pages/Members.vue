@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ArchiveSheet from '../components/ArchiveSheet.vue';
 import Icon from '../components/Icon.vue';
+import ScrollRow from '../components/ScrollRow.vue';
 import MemberActions from '../components/MemberActions.vue';
 import MemberRow from '../components/MemberRow.vue';
 import PageHeader from '../components/PageHeader.vue';
@@ -163,9 +164,9 @@ function openMenu(member) {
                 <span class="sr-only">. Grouped by {{ grouping.label.toLowerCase() }}. Change</span>
             </button>
             </div>
-            <div
+            <ScrollRow
                 v-if="ministries?.length"
-                class="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-0.5"
+                class="mt-3"
                 role="group"
                 aria-label="Show people in a ministry"
             >
@@ -180,7 +181,7 @@ function openMenu(member) {
                 >
                     {{ g.name }}
                 </button>
-            </div>
+            </ScrollRow>
         </div>
 
         <template v-if="members !== undefined">
