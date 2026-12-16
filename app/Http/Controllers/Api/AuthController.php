@@ -85,6 +85,10 @@ class AuthController extends Controller
             'role_label' => config("nachal.roles.{$user->role}", $user->role),
             'can_manage' => $user->isAdmin(),
             'can' => $user->abilities(),
+            // A ministry leader sees only the members of the ministries they lead.
+            'scoped' => $user->isLeader(),
+            'ministry_ids' => $user->isLeader() ? $user->ledMinistryIds() : [],
+            'ministry_names' => $user->isLeader() ? $user->ledMinistries()->orderBy('name')->pluck('name')->all() : [],
             'must_set_password' => (bool) $user->must_set_password,
         ];
     }

@@ -82,6 +82,8 @@ class SendBirthdayTexts extends Command
         $leapDay = $date->month === 2 && $date->day === 28 && ! $date->isLeapYear();
 
         return Member::query()
+            // No birthday texts for anyone archived (for instance, someone who has passed away).
+            ->whereNull('archived_at')
             ->whereNotNull('phone')
             ->whereNotNull('date_of_birth')
             ->where(function (Builder $q) use ($date, $leapDay) {

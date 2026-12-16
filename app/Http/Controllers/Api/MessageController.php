@@ -24,22 +24,29 @@ use Illuminate\Validation\ValidationException;
  */
 class MessageController extends Controller
 {
-    public function index(SmsGateway $gateway): JsonResponse
+    public function index(Request $request, SmsGateway $gateway): JsonResponse
     {
         Gate::authorize('send_messages');
+        $user = $request->user();
 
         return response()->json([
             'sms' => self::smsInfo($gateway),
             'birthday' => self::birthdayInfo(),
-            'messages' => TextMessage::with('sender')->latest()->limit(40)->get()->map->toApiArray()->values(),
+            // A ministry leader sees only the texts they sent themselves.
+            'messages' => TextMessage::with('sender')
+                ->when(! $user->seesEveryone(), fn ($q) => $q->where('sent_by', $user->id))
+                ->latest()->limit(40)->get()->map->toApiArray()->values(),
         ]);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         Gate::authorize('send_messages');
+        $user = $request->user();
 
-        $message = TextMessage::with(['sender', 'recipients'])->findOrFail($id);
+        $message = TextMessage::with(['sender', 'recipients'])
+            ->when(! $user->seesEveryone(), fn ($q) => $q->where('sent_by', $user->id))
+            ->findOrFail($id);
 
         return response()->json(['message' => $message->toApiArray(true)]);
     }
@@ -70,7 +77,10 @@ class MessageController extends Controller
     {
         Gate::authorize('send_messages');
 
+        $user = $request->user();
         if ($existing = TextMessage::with(['sender', 'recipients'])->find($id)) {
+            abort_unless($user->seesEveryone() || (int) $existing->sent_by === (int) $user->id, 404);
+
             return response()->json(['message' => $existing->toApiArray(true)]);
         }
 
@@ -94,7 +104,9 @@ class MessageController extends Controller
             throw ValidationException::withMessages(['body' => 'Write the message first.']);
         }
 
-        $members = Member::whereIn('id', $data['member_ids'])->whereNotNull('phone')->get();
+        // Archived people get no texts; a leader texts only their own members.
+        $memberIds = collect($data['member_ids'])->filter(fn ($memberId) => $user->canSeeMember($memberId))->values();
+        $members = Member::whereIn('id', $memberIds)->active()->whereNotNull('phone')->get();
         if ($members->isEmpty()) {
             throw ValidationException::withMessages(['member_ids' => 'None of these people has a phone number in the directory.']);
         }

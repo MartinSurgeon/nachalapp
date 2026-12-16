@@ -35,10 +35,15 @@ return [
         'ward' => ['inverse' => 'guardian', 'male' => 'Ward', 'female' => 'Ward', 'close' => false],
     ],
 
-    // Who can sign in. Administrators add workers and change the directory.
+    /*
+    | Who can sign in. Administrators add workers and change the directory. Workers see the
+    | whole church. Ministry leaders see only the members of the ministries they lead: nothing
+    | about anyone else reaches their phone.
+    */
     'roles' => [
         'admin' => 'Administrator',
         'worker' => 'Worker',
+        'leader' => 'Ministry leader',
     ],
 
     /*
@@ -68,6 +73,60 @@ return [
             'hint' => 'Add and rename ministries, and titles such as Reverend. Only administrators delete them.',
             'default' => false,
         ],
+        'archive_members' => [
+            'label' => 'Archive and bring back members',
+            'hint' => 'Take people off the lists when they stop coming, move away or pass away. They can be brought back.',
+            'default' => false,
+        ],
+    ],
+
+    /*
+    | What an administrator can let each ministry leader do, for the members of their own
+    | ministries only. Every leader can look up their members and write follow-up notes.
+    */
+    'leader_permissions' => [
+        'take_attendance' => [
+            'label' => 'Take attendance',
+            'hint' => 'Mark their members at services and at their ministry meetings.',
+            'default' => true,
+        ],
+        'edit_members' => [
+            'label' => "Change their members' details",
+            'hint' => 'Phone numbers, photos, titles and family.',
+            'default' => false,
+        ],
+        'add_members' => [
+            'label' => 'Add new people',
+            'hint' => 'Someone they add goes into a ministry they lead.',
+            'default' => false,
+        ],
+        'send_messages' => [
+            'label' => 'Send texts to their members',
+            'hint' => "Texts go from the church's SMS account, and each one costs credit.",
+            'default' => false,
+        ],
+    ],
+
+    // Why someone was archived. The key is stored; the label is shown.
+    'archive_reasons' => [
+        'stopped' => 'Stopped coming',
+        'moved' => 'Moved away',
+        'other_church' => 'Joined another church',
+        'died' => 'Passed away',
+        'other' => 'Another reason',
+    ],
+
+    // Offered as one tap when writing a follow-up note. People can type their own too,
+    // and anything typed before is offered again.
+    'note_reasons' => [
+        'Sick',
+        'Travelled',
+        'Working on Sundays',
+        'Family matters',
+        'Bereaved',
+        'Moved away',
+        'No answer',
+        'Will come on Sunday',
     ],
 
     // Country code for local phone numbers (ones typed starting with 0).

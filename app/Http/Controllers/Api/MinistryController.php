@@ -39,6 +39,8 @@ class MinistryController extends Controller
         DB::transaction(function () use ($ministry) {
             $memberIds = $ministry->members()->pluck('members.id');
             $ministry->members()->detach();
+            // Its leaders stop leading it (and stop seeing its members on their next sync).
+            $ministry->leaders()->detach();
             // Members changed too: bump them so phones drop the ministry from each person.
             Member::whereIn('id', $memberIds)->update(['updated_at' => now()]);
             $ministry->delete();

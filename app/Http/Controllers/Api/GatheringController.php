@@ -39,9 +39,16 @@ class GatheringController extends Controller
             'held_on.before_or_equal' => 'Attendance can\'t be taken for a future date.',
         ]);
 
+        $user = $request->user();
         $gathering = Gathering::withTrashed()->find($id);
         $created = $gathering === null;
         $detailsSent = $request->boolean('details_sent');
+
+        // A leader takes attendance at services and at their own ministries' meetings.
+        $led = $user->seesEveryone() ? null : $user->ledMinistryIds();
+        if ($led !== null && $gathering?->ministry_id && ! in_array((int) $gathering->ministry_id, $led, true)) {
+            abort(403, "This meeting belongs to a ministry you don't lead.");
+        }
 
         if ($created || $detailsSent) {
             foreach (['title', 'held_on'] as $field) {
@@ -51,7 +58,7 @@ class GatheringController extends Controller
             }
         }
 
-        $gathering = DB::transaction(function () use ($request, $data, $gathering, $id, $detailsSent) {
+        $gathering = DB::transaction(function () use ($request, $data, $gathering, $id, $detailsSent, $user, $led) {
             if ($gathering === null) {
                 $gathering = new Gathering;
                 $gathering->id = $id;
@@ -67,7 +74,8 @@ class GatheringController extends Controller
                 $gathering->fill([
                     'title' => trim($data['title']),
                     'held_on' => $data['held_on'],
-                    'ministry_id' => $ministryId && Ministry::whereKey($ministryId)->exists() ? $ministryId : null,
+                    'ministry_id' => $ministryId && Ministry::whereKey($ministryId)->exists()
+                        && ($led === null || in_array((int) $ministryId, $led, true)) ? $ministryId : null,
                 ]);
             }
             if (isset($data['visitor_count'])) {
@@ -78,7 +86,9 @@ class GatheringController extends Controller
             $gathering->updated_at = now();
             $gathering->save();
 
-            $marks = collect($data['marks'] ?? [])->keyBy('member_id');
+            // A leader marks only their own members; anyone else's marks stay as they were.
+            $marks = collect($data['marks'] ?? [])->keyBy('member_id')
+                ->filter(fn ($mark, $memberId) => $user->canSeeMember($memberId));
             $present = $marks->filter(fn ($mark) => $mark['present'])->keys();
             $absent = $marks->reject(fn ($mark) => $mark['present'])->keys();
 
@@ -96,7 +106,10 @@ class GatheringController extends Controller
             return $gathering;
         });
 
-        return response()->json(['gathering' => $gathering->toSyncArray()], $created ? 201 : 200);
+        $present = Gathering::presentIds(collect([$gathering->id]))->get($gathering->id, []);
+        $present = array_values(array_filter($present, fn ($memberId) => $user->canSeeMember($memberId)));
+
+        return response()->json(['gathering' => $gathering->toSyncArray($present)], $created ? 201 : 200);
     }
 
     public function destroy(string $id): Response

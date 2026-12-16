@@ -4,10 +4,11 @@ import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PageHeader from '../components/PageHeader.vue';
 import Sheet from '../components/Sheet.vue';
-import { can } from '../auth';
+import { auth, can } from '../auth';
 import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
+import { activeMembers } from '../members';
 import { createMinistry, deleteMinistry, renameMinistry } from '../ministries';
 import { syncState } from '../sync';
 import { toast } from '../toast';
@@ -15,7 +16,7 @@ import { byName, people } from '../util';
 import { titleColour } from '../title-store';
 
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
-const members = useLiveQuery(() => db.members.toArray());
+const members = useLiveQuery(() => activeMembers());
 // Workers may be allowed to add and rename ministries; deleting one stays with administrators.
 const canEdit = computed(() => can('manage_ministries'));
 const canDelete = computed(() => can('manage'));
@@ -152,7 +153,9 @@ async function remove() {
             <div v-if="!rows.length" class="mt-6">
                 <p class="text-section">No ministries yet.</p>
                 <p class="mt-2 text-ink-soft">
-                    {{ canEdit ? 'Add the ministries your church runs, like Choir or Ushering.' : 'An administrator can add the ministries your church runs.' }}
+                    {{ auth.user?.scoped
+                        ? "You don't lead a ministry yet. Ask an administrator to choose yours."
+                        : canEdit ? 'Add the ministries your church runs, like Choir or Ushering.' : 'An administrator can add the ministries your church runs.' }}
                 </p>
             </div>
 
@@ -165,6 +168,7 @@ async function remove() {
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-name font-semibold">{{ row.name }}</p>
                             <p class="text-meta text-ink-soft">{{ people(row.people.length) }}</p>
+                            <p v-if="row.leader_names?.length" class="truncate text-meta text-brand">Led by {{ row.leader_names.join(' and ') }}</p>
                         </div>
                         <div class="flex shrink-0 gap-1" aria-hidden="true">
                             <MemberPhoto v-for="person in row.people.slice(0, 3)" :key="person.id" :member="person" :size="34" />

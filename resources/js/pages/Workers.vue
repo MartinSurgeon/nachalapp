@@ -5,6 +5,8 @@ import Icon from '../components/Icon.vue';
 import Sheet from '../components/Sheet.vue';
 import SyncBadge from '../components/SyncBadge.vue';
 import { auth } from '../auth';
+import { db } from '../db';
+import { useLiveQuery } from '../live';
 import { errorMessage, isNetworkError } from '../api';
 import { addWorker, listWorkers, newCode, removeWorker, updateWorker } from '../workers';
 import { toast } from '../toast';
@@ -14,18 +16,26 @@ import { goBack } from '../util';
   Administrators decide who can sign in. Adding a worker gives a one-time code
   to pass on; the worker signs in with their number and the code, then picks a password.
   Every worker can look people up; switches give each one more to do.
+  A ministry leader signs in the same way but sees only the members of the ministries
+  they lead, with their own switches.
 */
 const router = useRouter();
 
 const workers = ref(null);
 const permissionOptions = ref([]);
+const leaderOptions = ref([]);
 const loadError = ref('');
+const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
+
+// The switches that apply to a role.
+const optionsFor = (role) => (role === 'leader' ? leaderOptions.value : role === 'worker' ? permissionOptions.value : []);
 
 async function load() {
     loadError.value = '';
     try {
         const data = await listWorkers();
         permissionOptions.value = data.permissions ?? [];
+        leaderOptions.value = data.leader_permissions ?? [];
         workers.value = data.workers;
     } catch (e) {
         loadError.value = isNetworkError(e)
@@ -36,7 +46,14 @@ async function load() {
 onMounted(load);
 
 const admins = computed(() => (workers.value ?? []).filter((w) => w.role === 'admin'));
-const others = computed(() => (workers.value ?? []).filter((w) => w.role !== 'admin'));
+const leaders = computed(() => (workers.value ?? []).filter((w) => w.role === 'leader'));
+const others = computed(() => (workers.value ?? []).filter((w) => w.role !== 'admin' && w.role !== 'leader'));
+const groups = computed(() => [
+    { title: 'Administrators', list: admins.value, note: 'Can do everything, including adding workers and deleting people.' },
+    { title: 'Workers', list: others.value, note: 'See the whole church, plus whatever you switch on for each one.' },
+    { title: 'Ministry leaders', list: leaders.value, note: 'See only the members of the ministries they lead.', hideEmpty: true },
+]);
+const ROLE_NAMES = { admin: 'administrator', worker: 'worker', leader: 'ministry leader' };
 
 function initials(name) {
     return name
@@ -57,30 +74,51 @@ function joinList(items) {
 
 // For the list: what each worker can do besides looking people up.
 const DOES = {
-    take_attendance: 'takes attendance',
-    edit_members: 'adds and edits members',
-    send_messages: 'sends texts',
-    manage_ministries: 'manages ministries and titles',
+    worker: {
+        take_attendance: 'takes attendance',
+        edit_members: 'adds and edits members',
+        send_messages: 'sends texts',
+        manage_ministries: 'manages ministries and titles',
+        archive_members: 'archives members',
+    },
+    leader: {
+        take_attendance: 'takes attendance',
+        edit_members: "changes their members' details",
+        add_members: 'adds new people',
+        send_messages: 'texts their members',
+    },
 };
 
 function abilities(worker) {
-    const list = (worker.permissions ?? []).map((key) => DOES[key]).filter(Boolean);
+    const words = DOES[worker.role] ?? {};
+    const list = (worker.permissions ?? []).map((key) => words[key]).filter(Boolean);
     return list.length ? `Also ${joinList(list)}` : 'Looks people up only';
 }
 
-const defaultPermissions = () => permissionOptions.value.filter((p) => p.default).map((p) => p.key);
+const defaultPermissions = (role = 'worker') => optionsFor(role).filter((p) => p.default).map((p) => p.key);
+
+function toggleIn(list, id) {
+    return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+}
 
 // Adding
 
 const adding = ref(false);
-const form = reactive({ name: '', phone: '', role: 'worker', permissions: [] });
+const form = reactive({ name: '', phone: '', role: 'worker', permissions: [], ministry_ids: [] });
 const formErrors = ref({});
 const busy = ref(false);
 
 function openAdd() {
-    Object.assign(form, { name: '', phone: '', role: 'worker', permissions: defaultPermissions() });
+    Object.assign(form, { name: '', phone: '', role: 'worker', permissions: defaultPermissions('worker'), ministry_ids: [] });
     formErrors.value = {};
     adding.value = true;
+}
+
+// Each role has its own switches: start from that role's usual ones.
+function chooseFormRole(role) {
+    form.role = role;
+    form.permissions = defaultPermissions(role);
+    formErrors.value = {};
 }
 
 function toggleFormPermission(key) {
@@ -99,11 +137,17 @@ async function submitAdd() {
     formErrors.value = {};
     if (!form.name.trim()) formErrors.value.name = 'Enter their name.';
     if (!form.phone.trim()) formErrors.value.phone = 'Enter their phone number.';
+    if (form.role === 'leader' && !form.ministry_ids.length) formErrors.value.ministry_ids = 'Choose the ministry they lead.';
     if (Object.keys(formErrors.value).length) return;
 
     busy.value = true;
     try {
-        const { worker, code } = await addWorker({ ...form, name: form.name.trim(), phone: form.phone.trim() });
+        const { worker, code } = await addWorker({
+            ...form,
+            name: form.name.trim(),
+            phone: form.phone.trim(),
+            ministry_ids: form.role === 'leader' ? form.ministry_ids : [],
+        });
         workers.value = [...workers.value, worker].sort((a, b) => a.name.localeCompare(b.name));
         adding.value = false;
         showCode(worker, code, true);
@@ -146,9 +190,13 @@ const selected = ref(null);
 const confirmingRemove = ref(false);
 const actionError = ref('');
 
+const choosingLead = ref(false); // making someone a leader: pick their ministries first
+const leadChoice = ref([]);
+
 function open(worker) {
     selected.value = worker;
     confirmingRemove.value = false;
+    choosingLead.value = false;
     actionError.value = '';
 }
 
@@ -156,14 +204,27 @@ function replace(worker) {
     workers.value = workers.value.map((w) => (w.id === worker.id ? worker : w));
 }
 
+function startLeader() {
+    leadChoice.value = [];
+    choosingLead.value = true;
+    actionError.value = '';
+}
+
 async function changeRole(role) {
+    if (role === 'leader' && !leadChoice.value.length) {
+        actionError.value = 'Choose the ministry they lead.';
+        return;
+    }
     busy.value = true;
     actionError.value = '';
     try {
-        const worker = await updateWorker(selected.value.id, { role });
+        const worker = await updateWorker(selected.value.id, { role, ...(role === 'leader' ? { ministry_ids: leadChoice.value } : {}) });
         replace(worker);
         selected.value = null;
-        toast(role === 'admin' ? `${firstName(worker)} is now an administrator.` : `${firstName(worker)} is now a worker.`);
+        choosingLead.value = false;
+        toast(role === 'leader'
+            ? `${firstName(worker)} now leads ${joinList(worker.ministry_names ?? [])}.`
+            : `${firstName(worker)} is now ${role === 'admin' ? 'an administrator' : 'a worker'}.`);
     } catch (e) {
         actionError.value = Object.values(serverErrors(e, "That didn't save. Try again in a moment."))[0];
     } finally {
@@ -187,6 +248,28 @@ async function togglePermission(option) {
         toast(had ? `${firstName(saved)} can no longer ${what}.` : `${firstName(saved)} can now ${what}.`);
     } catch (e) {
         if (selected.value?.id === worker.id) selected.value = worker;
+        actionError.value = Object.values(serverErrors(e, "That didn't save. Try again in a moment."))[0];
+    } finally {
+        busy.value = false;
+    }
+}
+
+// Which ministries a leader leads. Saves straight away; they always lead at least one.
+async function toggleLed(ministry) {
+    const worker = selected.value;
+    const ids = toggleIn(worker.ministry_ids ?? [], ministry.id);
+    if (!ids.length) {
+        actionError.value = `A leader leads at least one ministry. To stop ${firstName(worker)} leading, make them a worker.`;
+        return;
+    }
+    busy.value = true;
+    actionError.value = '';
+    try {
+        const saved = await updateWorker(worker.id, { ministry_ids: ids });
+        replace(saved);
+        if (selected.value?.id === saved.id) selected.value = saved;
+        toast(`${firstName(saved)} now leads ${joinList(saved.ministry_names ?? [])}.`);
+    } catch (e) {
         actionError.value = Object.values(serverErrors(e, "That didn't save. Try again in a moment."))[0];
     } finally {
         busy.value = false;
@@ -252,7 +335,7 @@ const isMe = (worker) => worker?.id === auth.user?.id;
         <p v-else-if="!workers" class="mt-8 text-ink-soft">Loading…</p>
 
         <template v-else>
-            <section v-for="group in [{ title: 'Administrators', list: admins, note: 'Can do everything, including adding workers and deleting people.' }, { title: 'Workers', list: others, note: 'Look people up, plus whatever you switch on for each one.' }]" :key="group.title" class="mt-9">
+            <section v-for="group in groups.filter((g) => !g.hideEmpty || g.list.length)" :key="group.title" class="mt-9">
                 <h2 class="text-section font-bold">{{ group.title }} <span class="font-normal text-ink-soft">{{ group.list.length }}</span></h2>
                 <p class="mt-0.5 text-meta text-ink-soft">{{ group.note }}</p>
                 <p v-if="!group.list.length" class="mt-3 text-ink-soft">No one yet.</p>
@@ -267,6 +350,9 @@ const isMe = (worker) => worker?.id === auth.user?.id;
                                     {{ worker.name }}<span v-if="isMe(worker)" class="font-normal text-ink-soft"> (you)</span>
                                 </span>
                                 <span class="block text-meta text-ink-soft">{{ worker.phone_display ?? worker.phone }}</span>
+                                <span v-if="worker.role === 'leader'" class="block text-meta font-semibold text-brand">
+                                    Leads {{ worker.ministry_names?.length ? joinList(worker.ministry_names) : 'no ministry yet' }}
+                                </span>
                                 <span v-if="worker.role !== 'admin'" class="block text-meta text-ink-soft">{{ abilities(worker) }}</span>
                                 <span v-if="!worker.has_signed_in" class="mt-0.5 block text-meta font-medium text-umber">
                                     Hasn't chosen a password yet
@@ -314,14 +400,21 @@ const isMe = (worker) => worker?.id === auth.user?.id;
                     <legend class="field-label">Role</legend>
                     <div class="grid gap-2">
                         <label class="choice justify-start px-4 py-3 text-left">
-                            <input v-model="form.role" type="radio" value="worker" class="sr-only" />
+                            <input :checked="form.role === 'worker'" type="radio" name="worker-role" value="worker" class="sr-only" @change="chooseFormRole('worker')" />
                             <span>
                                 <span class="block font-semibold">Worker</span>
-                                <span class="block text-meta font-normal opacity-80">Looks people up, plus what you switch on below</span>
+                                <span class="block text-meta font-normal opacity-80">Sees the whole church, plus what you switch on below</span>
                             </span>
                         </label>
                         <label class="choice justify-start px-4 py-3 text-left">
-                            <input v-model="form.role" type="radio" value="admin" class="sr-only" />
+                            <input :checked="form.role === 'leader'" type="radio" name="worker-role" value="leader" class="sr-only" @change="chooseFormRole('leader')" />
+                            <span>
+                                <span class="block font-semibold">Ministry leader</span>
+                                <span class="block text-meta font-normal opacity-80">Sees only the members of the ministry they lead</span>
+                            </span>
+                        </label>
+                        <label class="choice justify-start px-4 py-3 text-left">
+                            <input :checked="form.role === 'admin'" type="radio" name="worker-role" value="admin" class="sr-only" @change="chooseFormRole('admin')" />
                             <span>
                                 <span class="block font-semibold">Administrator</span>
                                 <span class="block text-meta font-normal opacity-80">Can do everything, including adding workers</span>
@@ -329,11 +422,30 @@ const isMe = (worker) => worker?.id === auth.user?.id;
                         </label>
                     </div>
                 </fieldset>
-                <fieldset v-if="form.role === 'worker' && permissionOptions.length">
+                <fieldset v-if="form.role === 'leader'">
+                    <legend class="field-label">Which ministry do they lead?</legend>
+                    <p v-if="!ministries?.length" class="text-ink-soft">Add a ministry first, from the Ministries page.</p>
+                    <div v-else class="flex flex-wrap gap-2">
+                        <button
+                            v-for="m in ministries"
+                            :key="m.id"
+                            type="button"
+                            class="chip"
+                            :aria-pressed="form.ministry_ids.includes(m.id)"
+                            @click="form.ministry_ids = toggleIn(form.ministry_ids, m.id); formErrors.ministry_ids = ''"
+                        >
+                            {{ m.name }}
+                        </button>
+                    </div>
+                    <p v-if="formErrors.ministry_ids" class="field-error">{{ formErrors.ministry_ids }}</p>
+                    <p v-else class="field-hint">They'll see only the people in the ministries you choose.</p>
+                </fieldset>
+                <fieldset v-if="optionsFor(form.role).length">
                     <legend class="field-label">What they can do</legend>
+                    <p v-if="form.role === 'leader'" class="mb-2 text-meta text-ink-soft">For their own members only. Every leader can look up their members and write follow-up notes.</p>
                     <div class="divide-y divide-line border-y border-line">
                         <button
-                            v-for="option in permissionOptions"
+                            v-for="option in optionsFor(form.role)"
                             :key="option.key"
                             type="button"
                             role="switch"
@@ -386,20 +498,63 @@ const isMe = (worker) => worker?.id === auth.user?.id;
         <Sheet :open="Boolean(selected)" :title="selected?.name ?? ''" @close="selected = null">
             <template v-if="selected">
                 <p class="mt-1 text-ink-soft">
-                    {{ selected.phone_display ?? selected.phone }}, {{ selected.role === 'admin' ? 'administrator' : 'worker' }}
+                    {{ selected.phone_display ?? selected.phone }}, {{ ROLE_NAMES[selected.role] ?? selected.role }}
                 </p>
 
                 <p v-if="isMe(selected)" class="mt-5">
                     This is you. Change your password from the Account page.
                 </p>
 
+                <template v-else-if="choosingLead">
+                    <h3 class="mt-5 font-bold">Which ministry will {{ firstName(selected) }} lead?</h3>
+                    <p class="text-meta text-ink-soft">They'll see only the people in these ministries, and nobody else.</p>
+                    <div class="mt-3 flex flex-wrap gap-2">
+                        <button
+                            v-for="m in ministries ?? []"
+                            :key="m.id"
+                            type="button"
+                            class="chip"
+                            :aria-pressed="leadChoice.includes(m.id)"
+                            @click="leadChoice = toggleIn(leadChoice, m.id); actionError = ''"
+                        >
+                            {{ m.name }}
+                        </button>
+                    </div>
+                    <div class="mt-6 grid gap-3">
+                        <button type="button" class="btn btn-primary" :disabled="busy" @click="changeRole('leader')">Make {{ firstName(selected) }} a leader</button>
+                        <button type="button" class="btn btn-outline" @click="choosingLead = false">Cancel</button>
+                    </div>
+                </template>
+
                 <template v-else-if="!confirmingRemove">
-                    <section v-if="selected.role !== 'admin' && permissionOptions.length" class="mt-5" aria-labelledby="worker-can-heading">
+                    <section v-if="selected.role === 'leader'" class="mt-5" aria-labelledby="worker-leads-heading">
+                        <h3 id="worker-leads-heading" class="font-bold">Ministries {{ firstName(selected) }} leads</h3>
+                        <p class="text-meta text-ink-soft">They see only the people in these. Tap to change.</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            <button
+                                v-for="m in ministries ?? []"
+                                :key="m.id"
+                                type="button"
+                                class="chip"
+                                :disabled="busy"
+                                :aria-pressed="(selected.ministry_ids ?? []).includes(m.id)"
+                                @click="toggleLed(m)"
+                            >
+                                {{ m.name }}
+                            </button>
+                        </div>
+                    </section>
+                    <section v-if="optionsFor(selected.role).length" class="mt-5" aria-labelledby="worker-can-heading">
                         <h3 id="worker-can-heading" class="font-bold">What {{ firstName(selected) }} can do</h3>
-                        <p class="text-meta text-ink-soft">Everyone who signs in can look people up. Changes reach their phone at its next sync.</p>
+                        <p class="text-meta text-ink-soft">
+                            {{ selected.role === 'leader'
+                                ? 'For their own members only. Every leader can look up their members and write follow-up notes.'
+                                : 'Everyone who signs in can look people up and write follow-up notes.' }}
+                            Changes reach their phone at its next sync.
+                        </p>
                         <div class="mt-2 divide-y divide-line border-y border-line">
                             <button
-                                v-for="option in permissionOptions"
+                                v-for="option in optionsFor(selected.role)"
                                 :key="option.key"
                                 type="button"
                                 role="switch"
@@ -419,10 +574,13 @@ const isMe = (worker) => worker?.id === auth.user?.id;
                     <p v-else-if="selected.role === 'admin'" class="mt-5 text-ink-soft">Administrators can do everything.</p>
 
                     <div class="mt-6 grid gap-3">
-                        <button v-if="selected.role === 'admin'" type="button" class="btn btn-outline" :disabled="busy" @click="changeRole('worker')">
+                        <button v-if="selected.role !== 'worker'" type="button" class="btn btn-outline" :disabled="busy" @click="changeRole('worker')">
                             Make a worker
                         </button>
-                        <button v-else type="button" class="btn btn-outline" :disabled="busy" @click="changeRole('admin')">
+                        <button v-if="selected.role !== 'leader' && ministries?.length" type="button" class="btn btn-outline" :disabled="busy" @click="startLeader">
+                            Make a ministry leader
+                        </button>
+                        <button v-if="selected.role !== 'admin'" type="button" class="btn btn-outline" :disabled="busy" @click="changeRole('admin')">
                             Make an administrator
                         </button>
                         <button type="button" class="btn btn-outline" :disabled="busy" @click="resetCode">

@@ -109,6 +109,28 @@ async function pushOp(op) {
         } else if (op.type === 'gathering-delete') {
             await http.delete(`/gatherings/${op.gathering_id}`);
             await db.outbox.delete(op.seq);
+        } else if (op.type === 'archive' || op.type === 'restore') {
+            const { data } = op.type === 'archive'
+                ? await http.post(`/members/${op.member_id}/archive`, { reason: op.reason, note: op.note ?? '' })
+                : await http.delete(`/members/${op.member_id}/archive`);
+            await db.transaction('rw', db.outbox, db.members, async () => {
+                await db.outbox.delete(op.seq);
+                const newer = await db.outbox.where('member_id').equals(op.member_id).count();
+                if (!newer && data.member) await db.members.put(data.member);
+            });
+        } else if (op.type === 'note') {
+            const { data } = await http.post(`/notes/${op.note_id}`, op.data);
+            await db.transaction('rw', db.outbox, db.notes, async () => {
+                await db.outbox.delete(op.seq);
+                const newer = await db.outbox.where('note_id').equals(op.note_id).count();
+                if (newer) return;
+                // Removed on another phone meanwhile: the server says so, and it goes here too.
+                if (data.note.deleted_at) await db.notes.delete(op.note_id);
+                else await db.notes.put(data.note);
+            });
+        } else if (op.type === 'note-delete') {
+            await http.delete(`/notes/${op.note_id}`);
+            await db.outbox.delete(op.seq);
         } else {
             await db.outbox.delete(op.seq);
         }
@@ -166,7 +188,10 @@ async function buildForm(op) {
 
 async function rejectChange(op, message) {
     let name;
-    if (op.gathering_id) {
+    if (op.note_id) {
+        const member = await db.members.get(op.data?.member_id ?? op.member_id);
+        name = member ? `A note about ${fullName(member)}` : 'A note';
+    } else if (op.gathering_id) {
         const gathering = await db.gatherings.get(op.gathering_id);
         name = gathering ? `Attendance for ${gathering.title}, ${formatDate(gathering.held_on)}` : 'An attendance list';
     } else {
@@ -199,15 +224,20 @@ export function dismissRejected() {
 async function pull() {
     const full = (await getMeta('needs_full_pull')) || !(await getMeta('last_sync'));
     const since = full ? null : await getMeta('last_sync');
-    const { data } = await http.get('/sync', { params: since ? { since } : {} });
+    // Which people this phone may hold. A ministry leader's changes when their ministry does;
+    // the server then sends everything again, and anyone they may no longer see is removed.
+    const scope = await getMeta('scope');
+    const params = since ? { since, ...(scope ? { scope } : {}) } : {};
+    const { data } = await http.get('/sync', { params });
 
     const photoUrls = [];
 
-    await db.transaction('rw', db.members, db.ministries, db.titles, db.gatherings, db.outbox, db.meta, async () => {
+    await db.transaction('rw', db.members, db.ministries, db.titles, db.gatherings, db.notes, db.outbox, db.meta, async () => {
         // People and attendance lists with unsent local changes keep the local version until it uploads.
         const queued = await db.outbox.toArray();
         const pendingIds = new Set(queued.map((op) => op.member_id).filter(Boolean));
         const pendingGatherings = new Set(queued.map((op) => op.gathering_id).filter(Boolean));
+        const pendingNotes = new Set(queued.map((op) => op.note_id).filter(Boolean));
 
         const gatherings = (data.gatherings ?? []).filter((g) => !pendingGatherings.has(g.id));
         await db.gatherings.bulkPut(gatherings.filter((g) => !g.deleted_at));
@@ -226,6 +256,12 @@ async function pull() {
         }
         await db.members.bulkPut(putMembers);
         await db.members.bulkDelete(deleteMembers);
+        // Notes about someone deleted go with them.
+        if (deleteMembers.length) await db.notes.where('member_id').anyOf(deleteMembers).delete();
+
+        const notes = (data.notes ?? []).filter((n) => !pendingNotes.has(n.id));
+        await db.notes.bulkPut(notes.filter((n) => !n.deleted_at));
+        await db.notes.bulkDelete(notes.filter((n) => n.deleted_at).map((n) => n.id));
 
         await db.ministries.bulkPut(data.ministries.filter((m) => !m.deleted_at));
         await db.ministries.bulkDelete(data.ministries.filter((m) => m.deleted_at).map((m) => m.id));
@@ -241,6 +277,14 @@ async function pull() {
                 (id) => !serverMembers.has(id) && !pendingIds.has(id),
             );
             await db.members.bulkDelete(staleMembers);
+
+            if (data.notes) {
+                const serverNotes = new Set(data.notes.map((n) => n.id));
+                const staleNotes = (await db.notes.toCollection().primaryKeys()).filter(
+                    (id) => !serverNotes.has(id) && !pendingNotes.has(id),
+                );
+                await db.notes.bulkDelete(staleNotes);
+            }
 
             const serverMinistries = new Set(data.ministries.map((m) => m.id));
             const staleMinistries = (await db.ministries.toCollection().primaryKeys()).filter(
@@ -262,6 +306,7 @@ async function pull() {
         }
 
         await setMeta('last_sync', data.server_time);
+        if (data.scope) await setMeta('scope', data.scope);
         // Picks up permissions an administrator changed since this phone last synced.
         if (data.user && data.user.id === auth.user?.id) setUser(data.user);
         await setMeta('options', data.options);

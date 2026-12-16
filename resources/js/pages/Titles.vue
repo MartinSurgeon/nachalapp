@@ -8,6 +8,7 @@ import { can } from '../auth';
 import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
+import { activeMembers } from '../members';
 import { syncState } from '../sync';
 import { titleColour } from '../title-store';
 import { createTitle, deleteTitle, updateTitle } from '../titles';
@@ -19,7 +20,7 @@ import { byName, people } from '../util';
   app and in texts' greetings. Each title keeps the colour the app gives it.
 */
 const titles = useLiveQuery(() => db.titles.orderBy('id').toArray());
-const members = useLiveQuery(() => db.members.toArray());
+const members = useLiveQuery(() => activeMembers());
 const canEdit = computed(() => can('manage_ministries'));
 const canDelete = computed(() => can('manage'));
 

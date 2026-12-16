@@ -25,7 +25,11 @@ const gathering = useLiveQuery(
     () => db.gatherings.get(props.id).then((g) => g ?? null),
     () => props.id,
 );
-const members = useLiveQuery(() => db.members.toArray());
+// Archived people drop off the list, unless they were marked at this one.
+const allMembers = useLiveQuery(() => db.members.toArray());
+const members = computed(() =>
+    allMembers.value === undefined ? undefined : allMembers.value.filter((m) => !m.archived_at || present.value.has(m.id)),
+);
 const ministry = useLiveQuery(
     () => (gathering.value?.ministry_id ? db.ministries.get(gathering.value.ministry_id) : null),
     () => gathering.value?.ministry_id,

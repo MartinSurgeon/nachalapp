@@ -1,7 +1,10 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import ArchiveSheet from '../components/ArchiveSheet.vue';
+import FollowUps from '../components/FollowUps.vue';
 import Icon from '../components/Icon.vue';
+import NoteSheet from '../components/NoteSheet.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PersonName from '../components/PersonName.vue';
 import PhotoViewer from '../components/PhotoViewer.vue';
@@ -10,7 +13,8 @@ import TopBar from '../components/TopBar.vue';
 import { can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
-import { deleteMember } from '../members';
+import { deleteMember, restoreMember } from '../members';
+import { deleteNote } from '../notes';
 import { useOptions } from '../options';
 import { syncState } from '../sync';
 import { toast } from '../toast';
@@ -99,7 +103,57 @@ function closePhoto() {
     else router.replace({ query: { ...route.query, photo: undefined } });
 }
 const canManage = computed(() => can('manage'));
+const canArchive = computed(() => can('archive_members'));
 const confirming = ref(false);
+
+// Archiving: off the lists, but kept. The reason and who did it show at the top.
+const archiving = ref(false);
+const archiveReasons = computed(() => options.value.archive_reasons ?? {});
+const archivedLine = computed(() => {
+    const m = member.value;
+    if (!m?.archived_at) return '';
+    const when = dayAndDate(m.archived_at.slice(0, 10));
+    return `Archived on ${when}${m.archived_by_name ? ` by ${m.archived_by_name}` : ''}`;
+});
+
+async function bringBack() {
+    await restoreMember(member.value);
+    toast(`${fullName(member.value)} is back on the lists`);
+}
+
+// Follow-up notes. ?note=new opens a new one (from the press-and-hold menu or Not seen lately).
+const editingNote = ref(null);
+const writingNote = ref(false);
+const removingNote = ref(null);
+
+watch(
+    () => [route.query.note, member.value?.id],
+    ([note, id]) => {
+        if (note === 'new' && id) {
+            editingNote.value = null;
+            writingNote.value = true;
+            router.replace({ query: { ...route.query, note: undefined } });
+        }
+    },
+    { immediate: true },
+);
+
+function writeNote() {
+    editingNote.value = null;
+    writingNote.value = true;
+}
+
+function editNote(note) {
+    editingNote.value = note;
+    writingNote.value = true;
+}
+
+async function confirmRemoveNote() {
+    const note = removingNote.value;
+    removingNote.value = null;
+    await deleteNote(note);
+    toast('Note removed');
+}
 
 async function remove() {
     const name = fullName(member.value);
@@ -136,6 +190,18 @@ async function remove() {
                 <span class="sr-only">{{ hasPhoto ? `Open ${member.first_name}'s photo` : `Add a photo of ${member.first_name}` }}</span>
             </button>
             <MemberPhoto v-else :member="member" :size="168" class="mt-4" />
+            <div v-if="member.archived_at" class="mt-4 rounded-2xl bg-marigold-soft px-4 py-3.5 text-umber" role="note">
+                <p class="flex items-center gap-2 font-bold">
+                    <Icon name="archive" class="size-5 shrink-0" />
+                    {{ archiveReasons[member.archive_reason] ?? 'Archived' }}
+                </p>
+                <p class="mt-1 text-meta">{{ archivedLine }}. They're off the lists, attendance and texts.</p>
+                <p v-if="member.archive_note" class="mt-2 break-words whitespace-pre-line">{{ member.archive_note }}</p>
+                <button v-if="canArchive" type="button" class="btn btn-outline mt-3 w-full" @click="bringBack">
+                    <Icon name="restore" class="size-5" />
+                    Bring {{ member.first_name }} back
+                </button>
+            </div>
             <h1 class="mt-6 text-display font-bold tracking-tight"><PersonName :member="member" /></h1>
             <p v-if="title" class="mt-2">
                 <span class="title-badge" :class="titleColour(title).badge">{{ title.name }}</span>
@@ -231,16 +297,37 @@ async function remove() {
                 </p>
             </section>
 
-            <button v-if="canManage" type="button" class="btn btn-danger-quiet mt-8 -ml-3" @click="confirming = true">
-                <Icon name="trash" class="size-5" />
-                Delete member
-            </button>
+            <FollowUps :member="member" @write="writeNote" @edit="editNote" @remove="removingNote = $event" />
+
+            <div class="mt-8 flex flex-col items-start gap-1">
+                <button v-if="canArchive && !member.archived_at" type="button" class="btn btn-quiet -ml-3 text-umber" @click="archiving = true">
+                    <Icon name="archive" class="size-5" />
+                    Archive {{ member.first_name }}
+                </button>
+                <button v-if="canManage" type="button" class="btn btn-danger-quiet -ml-3" @click="confirming = true">
+                    <Icon name="trash" class="size-5" />
+                    Delete member
+                </button>
+            </div>
         </article>
+
+        <ArchiveSheet :open="archiving" :member="member" @close="archiving = false" />
+        <NoteSheet :open="writingNote" :member="member" :note="editingNote" @close="writingNote = false" />
+        <Sheet :open="Boolean(removingNote)" title="Remove this note?" @close="removingNote = null">
+            <p class="mt-2 text-ink-soft">{{ removingNote?.author_name || 'Someone' }} wrote it. It goes from every phone.</p>
+            <div class="mt-6 grid gap-3">
+                <button type="button" class="btn btn-danger" @click="confirmRemoveNote">Remove note</button>
+                <button type="button" class="btn btn-outline" @click="removingNote = null">Keep it</button>
+            </div>
+        </Sheet>
 
         <PhotoViewer v-if="viewingPhoto" :member="member" @close="closePhoto" />
 
         <Sheet :open="confirming" :title="`Delete ${member ? fullName(member) : 'member'}?`" @close="confirming = false">
-            <p class="mt-2 text-ink-soft">This removes them from the directory on every phone, along with their family links.</p>
+            <p class="mt-2 text-ink-soft">
+                This removes them from the directory on every phone, along with their family links and notes.
+                <template v-if="canArchive && !member?.archived_at">If they've stopped coming or moved away, archive them instead: nothing is lost.</template>
+            </p>
             <div class="mt-6 grid gap-3">
                 <button type="button" class="btn btn-danger" @click="remove">Delete member</button>
                 <button type="button" class="btn btn-outline" @click="confirming = false">Keep {{ member?.first_name }}</button>

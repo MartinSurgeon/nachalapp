@@ -11,6 +11,7 @@ import Dexie from 'dexie';
   photos      photos chosen on this device that have not uploaded yet
   meta        last sync time, form options, rejected changes
   gatherings  attendance lists: one service or meeting on one day, with present_ids
+  notes       follow-up notes about members ("Called her: she's been sick")
 */
 export const db = new Dexie('nachal');
 
@@ -33,6 +34,14 @@ db.version(2).stores({
 db.version(3)
     .stores({
         titles: 'id',
+    })
+    .upgrade((tx) => tx.table('meta').put({ key: 'needs_full_pull', value: true }));
+
+// Follow-up notes, and archiving. Downloads everything once, for the new fields.
+db.version(4)
+    .stores({
+        notes: 'id, member_id',
+        outbox: '++seq, member_id, gathering_id, note_id',
     })
     .upgrade((tx) => tx.table('meta').put({ key: 'needs_full_pull', value: true }));
 

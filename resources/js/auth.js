@@ -31,9 +31,10 @@ export function setUser(user) {
 
 /**
  * Whether the signed-in person may do something: 'manage' (administrators), or a
- * permission an administrator can switch on for a worker: 'take_attendance',
- * 'edit_members', 'send_messages'. The server checks again; this only hides
- * buttons that wouldn't work.
+ * permission an administrator can switch on for a worker or ministry leader:
+ * 'take_attendance', 'edit_members', 'add_members', 'send_messages',
+ * 'manage_ministries', 'archive_members'. The server checks again; this only
+ * hides buttons that wouldn't work.
  */
 export function can(ability) {
     const user = auth.user;

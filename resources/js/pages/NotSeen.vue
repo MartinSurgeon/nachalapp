@@ -1,17 +1,20 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Icon from '../components/Icon.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
+import NoteSheet from '../components/NoteSheet.vue';
+import Sheet from '../components/Sheet.vue';
 import PersonName from '../components/PersonName.vue';
 import TopBar from '../components/TopBar.vue';
 import { notSeenLately, serviceDays } from '../attendance-report';
 import { can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
+import { activeMembers } from '../members';
 import { useOptions } from '../options';
 import { contactLinks } from '../phone';
 import { textFor } from '../sms';
-import { monthName, parseDate, todayYmd } from '../util';
+import { daysAgo, monthName, parseDate, todayYmd } from '../util';
 
 /*
   People who have missed several services in a row, the ones seen most
@@ -22,18 +25,68 @@ const options = useOptions();
 const today = todayYmd();
 const weeks = computed(() => options.value.missing_after_weeks ?? 3);
 
-const members = useLiveQuery(() => db.members.toArray());
+const members = useLiveQuery(() => activeMembers());
 const gatherings = useLiveQuery(() => db.gatherings.toArray());
 
 const recorded = computed(() => serviceDays(gatherings.value ?? [], today).length);
 const list = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, today));
 
+// The latest follow-up for each person, so nobody calls someone who was called yesterday.
+const notes = useLiveQuery(() => db.notes.filter((n) => n.kind === 'note').toArray());
+const latestNote = computed(() => {
+    const latest = new Map();
+    for (const n of notes.value ?? []) {
+        const seen = latest.get(n.member_id);
+        if (!seen || (n.contacted_on ?? '') > (seen.contacted_on ?? '')) latest.set(n.member_id, n);
+    }
+    return latest;
+});
+
 const rows = computed(() =>
     list.value.map((item) => ({
         ...item,
+        note: latestNote.value.get(item.member.id) ?? null,
         links: contactLinks(item.member.phone, textFor(options.value.missed_text, item.member)),
     })),
 );
+
+function noteLine(note) {
+    const what = note.reason || (note.body?.length > 48 ? `${note.body.slice(0, 48)}…` : note.body);
+    return `${daysAgo(note.contacted_on)} by ${note.author_name || 'someone'}: ${what}`;
+}
+
+// After a call or WhatsApp, coming back to the app asks how it went, so the note gets written
+// while it's fresh. Only once per call, and never straight away.
+const reached = ref(null);
+const asking = ref(null);
+const writing = ref(null);
+let leftAt = 0;
+
+function contacted(member) {
+    reached.value = member;
+    leftAt = Date.now();
+}
+
+function onReturn() {
+    if (document.visibilityState !== 'visible' || !reached.value) return;
+    if (Date.now() - leftAt < 4000) return;
+    asking.value = reached.value;
+    reached.value = null;
+}
+
+function writeAboutIt() {
+    writing.value = asking.value;
+    asking.value = null;
+}
+
+onMounted(() => {
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
+});
+onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', onReturn);
+    window.removeEventListener('focus', onReturn);
+});
 
 const services = (n) => (n === 1 ? '1 service' : `${n} services`);
 
@@ -79,14 +132,18 @@ function shortDate(ymd) {
                                 <span class="block truncate text-name font-semibold"><PersonName :member="row.member" /></span>
                                 <span class="block text-meta font-semibold text-umber">Missed {{ services(row.missed) }}</span>
                                 <span class="block text-meta text-ink-soft">{{ row.lastSeen ? `Last came ${shortDate(row.lastSeen)}` : 'Never marked present' }}</span>
+                                <span v-if="row.note" class="mt-0.5 flex items-start gap-1 text-meta text-brand">
+                                    <Icon name="note" class="mt-0.5 size-4 shrink-0" />
+                                    <span class="line-clamp-2">Followed up {{ noteLine(row.note) }}</span>
+                                </span>
                             </span>
                         </RouterLink>
                         <template v-if="row.links">
-                            <a :href="row.links.call" class="btn-icon shrink-0 text-brand">
+                            <a :href="row.links.call" class="btn-icon shrink-0 text-brand" @click="contacted(row.member)">
                                 <Icon name="call" class="size-6" />
                                 <span class="sr-only">Call {{ row.member.first_name }}</span>
                             </a>
-                            <a :href="row.links.whatsapp" target="_blank" rel="noopener" class="btn-icon shrink-0 text-brand">
+                            <a :href="row.links.whatsapp" target="_blank" rel="noopener" class="btn-icon shrink-0 text-brand" @click="contacted(row.member)">
                                 <Icon name="whatsapp" class="size-6" />
                                 <span class="sr-only">WhatsApp {{ row.member.first_name }}</span>
                             </a>
@@ -96,5 +153,17 @@ function shortDate(ymd) {
                 </ul>
             </template>
         </template>
+
+        <Sheet :open="Boolean(asking)" :title="`How did it go with ${asking?.first_name ?? ''}?`" @close="asking = null">
+            <p class="mt-2 text-ink-soft">A short note tells everyone what you found out, so they aren't called twice and others can help.</p>
+            <div class="mt-6 grid gap-3">
+                <button type="button" class="btn btn-primary" @click="writeAboutIt">
+                    <Icon name="note" class="size-5" />
+                    Write a note
+                </button>
+                <button type="button" class="btn btn-outline" @click="asking = null">Not now</button>
+            </div>
+        </Sheet>
+        <NoteSheet :open="Boolean(writing)" :member="writing" @close="writing = null" />
     </main>
 </template>

@@ -31,17 +31,26 @@ class AppServiceProvider extends ServiceProvider
             ? Response::allow()
             : Response::deny('Only administrators can do that.'));
 
-        // The rest an administrator can also allow for each worker (config/nachal.php, 'permissions').
+        // The rest an administrator can also allow for each worker or ministry leader
+        // (config/nachal.php, 'permissions' and 'leader_permissions').
         $denied = [
             'take_attendance' => "You haven't been allowed to take attendance. Ask an administrator.",
             'edit_members' => "You haven't been allowed to add or edit members. Ask an administrator.",
+            'add_members' => "You haven't been allowed to add new people. Ask an administrator.",
             'send_messages' => "You haven't been allowed to send text messages. Ask an administrator.",
             'manage_ministries' => "You haven't been allowed to change ministries and titles. Ask an administrator.",
+            'archive_members' => "You haven't been allowed to archive members. Ask an administrator.",
         ];
-        foreach (array_keys(config('nachal.permissions')) as $permission) {
-            Gate::define($permission, fn (User $user) => $user->hasPermission($permission)
-                ? Response::allow()
-                : Response::deny($denied[$permission] ?? 'Ask an administrator to allow you to do that.'));
+        foreach (User::allAbilities() as $permission) {
+            Gate::define($permission, function (User $user) use ($permission, $denied) {
+                if ($user->hasPermission($permission)) {
+                    return Response::allow();
+                }
+                // For a worker, adding people comes with the "add and edit members" switch.
+                $key = $permission === 'add_members' && ! $user->isLeader() ? 'edit_members' : $permission;
+
+                return Response::deny($denied[$key] ?? 'Ask an administrator to allow you to do that.');
+            });
         }
     }
 }

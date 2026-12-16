@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\GatheringController;
 use App\Http\Controllers\Api\MemberController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\MinistryController;
+use App\Http\Controllers\Api\NoteController;
 use App\Http\Controllers\Api\PasswordController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Controllers\Api\TitleController;
@@ -34,6 +35,11 @@ Route::middleware('auth')->group(function () {
         Route::post('members/{id}', [MemberController::class, 'upsert'])->whereUuid('id');
         Route::delete('members/{id}', [MemberController::class, 'destroy'])->whereUuid('id');
         Route::get('members/{id}/photo', [MemberController::class, 'photo'])->whereUuid('id');
+        Route::post('members/{id}/archive', [MemberController::class, 'archive'])->whereUuid('id');
+        Route::delete('members/{id}/archive', [MemberController::class, 'restore'])->whereUuid('id');
+
+        Route::post('notes/{id}', [NoteController::class, 'upsert'])->whereUuid('id');
+        Route::delete('notes/{id}', [NoteController::class, 'destroy'])->whereUuid('id');
 
         Route::post('ministries', [MinistryController::class, 'store']);
         Route::put('ministries/{ministry}', [MinistryController::class, 'update']);
