@@ -5,6 +5,86 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 16 December 2026 (evening): archiving, follow-up notes and ministry leaders
+
+### Archiving: taking someone off the lists, without losing them
+
+**What changed.** When someone stops coming, moves away, joins another church or passes away, you can now
+**archive** them. They come off the members list, attendance, "Not seen lately" and texts, so the lists show the
+people you're actually looking after. Nothing about them is deleted.
+
+Think of the church register: when someone moves away, you don't tear out their page. You move it to the back of
+the book. If they come home, the page is still there.
+
+**How to do it.** Whatever feels natural:
+
+- On a phone, **swipe their name to the left**. A little way shows an Archive button; all the way asks straight away.
+- On a phone, **press and hold their name** for a menu: open, call, WhatsApp, write a note, archive.
+- On a computer, **double-click their name**, or right-click for the menu. One click still opens them as before.
+- Or open them and tap **Archive** at the bottom of their page.
+
+The app asks **why** (Stopped coming, Moved away, Joined another church, Passed away, Another reason) and lets
+you add a few words, like "Moved to Kumasi for work". Tapped it by mistake? The message at the bottom has **Undo**.
+
+**Bringing someone back.** At the bottom of the members list there's **Archived**. Swipe someone left (or
+double-click) to bring them back. Brother Kofi, who moved to Takoradi, moves back two years later: one swipe and he's
+on every list again, with his photo, family and history.
+
+**Who can.** Administrators, and workers you switch on with **Archive and bring back members**
+(Account, then Workers). The app never archives anyone by itself.
+
+**Good to know.** Nobody archived gets a birthday text. That matters most for someone who has passed away: their
+family won't receive a "Happy birthday" message next year.
+
+### Follow-up notes: writing down what happened
+
+**What changed.** After you call or visit someone, you can write a short note on their page under **Follow-ups**:
+tap a reason (Sick, Travelled, Working on Sundays, Family matters, Bereaved, Moved away, No answer, Will come on
+Sunday), or type your own, then say what happened.
+
+Example: Sister Ama hasn't come for a month. Deaconess Grace calls her and writes: **Sick**, "She has malaria and
+will come when she's better." On Tuesday, the pastor opens Ama's page and knows not to call again tonight, and the
+welfare team can take her some food.
+
+**Who sees it.** Everyone who can see that person. Switch on **"Only administrators can see this"** for anything
+private (a marriage problem, money trouble): then only the administrators and you can read it, and it never reaches
+anyone else's phone.
+
+**Who can change it.** Only the person who wrote it can change it. The writer or an administrator can remove it.
+
+**On "Not seen lately".** Each person now shows their latest follow-up, so two people don't call the same person.
+When you tap Call or WhatsApp there and come back to the app, it asks **"How did it go?"**, so the note gets
+written while it's fresh.
+
+It all works offline, and uploads when you're back online.
+
+### Ministry leaders: each leader sees their own people
+
+**What changed.** There's a new kind of sign-in: the **ministry leader**. The choir leader sees the choir members,
+and only them. The youth leader sees the youth.
+
+It's like giving each leader the page of the register for their own group, instead of the whole book.
+
+**How to set one up.** Account, then Workers, then **Add a worker or leader**. Choose **Ministry leader**, then the
+ministry (or ministries) they lead. You can also open an existing worker and tap **Make a ministry leader**. Then
+choose what they can do, for their own members only:
+
+- **Take attendance** (on to start with)
+- **Change their members' details**
+- **Add new people** (someone they add goes into their ministry, so they can still see them)
+- **Send texts to their members**
+
+Every leader can look up their members and write follow-up notes. They can't archive, delete, or change ministries.
+
+**Privacy.** A leader's phone never receives anyone outside their ministries: not their name, not as someone's
+relative, not on an attendance list. If someone leaves the choir, they disappear from the choir leader's phone at its
+next sync. The server checks this on every request, not just the app's screens.
+
+**Good to know.** If someone is in the choir and the ushers, the choir leader only changes the choir side. Taking
+them out of the choir leaves them with the ushers.
+
+---
+
 ## 16 December 2026: titles, a big photo view, and framing faces
 
 ### Titles before names

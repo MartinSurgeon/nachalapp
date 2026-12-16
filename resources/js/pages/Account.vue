@@ -17,17 +17,31 @@ const now = ref(Date.now());
 const timer = setInterval(() => (now.value = Date.now()), 30_000);
 onBeforeUnmount(() => clearInterval(timer));
 
+const joinList = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+
 const role = computed(() => {
     if (can('manage')) return 'Administrator: can do everything, including adding workers';
+    if (auth.user?.scoped) {
+        const also = [
+            can('take_attendance') && 'take attendance',
+            can('add_members') && 'add new people',
+            can('edit_members') && "change their details",
+            can('send_messages') && 'text them',
+        ].filter(Boolean);
+        return `Ministry leader: can look up your members and write follow-up notes${also.length ? `, and ${joinList(also)}` : ''}`;
+    }
     const also = [
         can('take_attendance') && 'take attendance',
         can('edit_members') && 'add and edit members',
         can('send_messages') && 'send texts',
+        can('manage_ministries') && 'manage ministries and titles',
+        can('archive_members') && 'archive members',
     ].filter(Boolean);
-    if (!also.length) return 'Worker: can look people up';
-    const list = also.length < 2 ? also[0] : `${also.slice(0, -1).join(', ')} and ${also.at(-1)}`;
-    return `Worker: can look people up, ${list}`;
+    if (!also.length) return 'Worker: can look people up and write follow-up notes';
+    return `Worker: can look people up, write follow-up notes, ${joinList(also)}`;
 });
+
+const leads = computed(() => (auth.user?.scoped ? joinList(auth.user.ministry_names ?? []) : ''));
 
 const status = computed(() => {
     const n = syncState.pending;
@@ -64,6 +78,9 @@ async function signOut() {
         <section v-if="auth.user" aria-label="Your account">
             <p class="text-section font-bold">{{ auth.user.name }}</p>
             <p class="text-ink-soft">{{ auth.user.phone_display ?? auth.user.phone }}</p>
+            <p v-if="auth.user.scoped" class="mt-2 font-semibold text-brand">
+                {{ leads ? `You lead ${leads}` : "You don't lead a ministry yet. Ask an administrator." }}
+            </p>
             <p class="mt-1 text-meta text-ink-soft">{{ role }}</p>
 
             <ul class="mt-5 divide-y divide-line border-y border-line">

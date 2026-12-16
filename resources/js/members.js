@@ -120,3 +120,61 @@ async function mirrorLink(relativeId, memberId, kind) {
     if (kind) links.push({ member_id: memberId, kind });
     await db.members.update(relativeId, { relatives: links });
 }
+
+/** Everyone still on the lists: archived people are left out (they have their own page). */
+export function activeMembers() {
+    return db.members.filter((m) => !m.archived_at).toArray();
+}
+
+/**
+ * Take someone off the lists, on this device straight away, and queue it for upload.
+ * Nothing about them is lost; restoreMember brings them back.
+ *
+ * @param {object} member
+ * @param {{ reason: string, note?: string, byName?: string }} details
+ */
+export async function archiveMember(member, { reason, note = '', byName = null }) {
+    const now = new Date().toISOString();
+    await db.transaction('rw', db.members, db.outbox, async () => {
+        await dropQueued(member.id, ['archive', 'restore']);
+        await db.outbox.add({ type: 'archive', member_id: member.id, reason, note: note.trim(), queued_at: now });
+        await db.members.update(member.id, {
+            archived_at: now,
+            archive_reason: reason,
+            archive_note: note.trim() || null,
+            archived_by_name: byName,
+        });
+    });
+    requestSync();
+}
+
+/** Bring an archived person back onto the lists. */
+export async function restoreMember(member) {
+    const now = new Date().toISOString();
+    await db.transaction('rw', db.members, db.outbox, async () => {
+        // Archived and brought back before either reached the server: nothing to send.
+        const undone = await dropQueued(member.id, ['archive']);
+        if (!undone) {
+            await dropQueued(member.id, ['restore']);
+            await db.outbox.add({ type: 'restore', member_id: member.id, queued_at: now });
+        }
+        await db.members.update(member.id, {
+            archived_at: null,
+            archive_reason: null,
+            archive_note: null,
+            archived_by_name: null,
+        });
+    });
+    requestSync();
+}
+
+/** Removes queued changes of these types for one person; returns how many there were. */
+async function dropQueued(memberId, types) {
+    const seqs = await db.outbox
+        .where('member_id')
+        .equals(memberId)
+        .filter((op) => types.includes(op.type))
+        .primaryKeys();
+    await db.outbox.bulkDelete(seqs);
+    return seqs.length;
+}

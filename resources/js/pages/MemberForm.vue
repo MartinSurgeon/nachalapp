@@ -13,7 +13,7 @@ import { useOptions } from '../options';
 import { pendingPhotoUrl } from '../photos';
 import PhotoFramer from '../components/PhotoFramer.vue';
 import { syncState } from '../sync';
-import { can } from '../auth';
+import { auth, can } from '../auth';
 import { titleColour } from '../title-store';
 import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
@@ -42,6 +42,13 @@ const form = reactive({
     relatives: [],
 });
 let initialRelatives = '[]';
+
+// A ministry leader's phone only has their own ministries, and they only see people in one of them.
+const scoped = computed(() => Boolean(auth.user?.scoped));
+if (isNew && scoped.value && (auth.user?.ministry_ids ?? []).length === 1) {
+    form.ministry_ids = [...auth.user.ministry_ids];
+}
+const leavingMyMinistries = computed(() => scoped.value && !isNew && !form.ministry_ids.length);
 
 // Load once (not live), so a sync in the background can't overwrite what's being typed.
 const existing = shallowRef(null);
@@ -121,6 +128,7 @@ function toggleMinistry(id) {
     const i = form.ministry_ids.indexOf(id);
     if (i >= 0) form.ministry_ids.splice(i, 1);
     else form.ministry_ids.push(id);
+    delete errors.ministry_ids;
 }
 
 // Family links: who else in the church this person is related to.
@@ -175,6 +183,9 @@ function validate() {
     }
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
         errors.email = "That doesn't look like an email address.";
+    }
+    if (scoped.value && isNew && !form.ministry_ids.length) {
+        errors.ministry_ids = 'Choose at least one of your ministries, so you can still see them.';
     }
     return Object.keys(errors).length === 0;
 }
@@ -420,22 +431,29 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
             </fieldset>
 
             <fieldset>
-                <legend class="field-label">Ministries</legend>
+                <legend class="field-label">{{ scoped ? 'Your ministries' : 'Ministries' }}</legend>
                 <p v-if="!ministries?.length" class="text-ink-soft">No ministries yet. Add them from the Ministries tab.</p>
                 <div v-else class="flex flex-wrap gap-2">
                     <button
-                        v-for="g in ministries"
+                        v-for="(g, i) in ministries"
                         :key="g.id"
                         type="button"
                         role="checkbox"
                         class="chip"
                         :aria-checked="form.ministry_ids.includes(g.id)"
+                        :aria-invalid="i === 0 && Boolean(errors.ministry_ids)"
+                        :aria-describedby="errors.ministry_ids ? 'ministry_ids-error' : undefined"
                         @click="toggleMinistry(g.id)"
                     >
                         <Icon v-if="form.ministry_ids.includes(g.id)" name="check" class="-ml-1 mr-1 size-4" />
                         {{ g.name }}
                     </button>
                 </div>
+                <p v-if="errors.ministry_ids" id="ministry_ids-error" class="field-error">{{ errors.ministry_ids }}</p>
+                <p v-else-if="leavingMyMinistries" class="field-hint font-medium text-umber">
+                    Once saved, they're no longer in a ministry you lead, so they'll drop off your phone.
+                </p>
+                <p v-else-if="scoped" class="field-hint">Their other ministries, if any, stay as they are.</p>
             </fieldset>
         </form>
 

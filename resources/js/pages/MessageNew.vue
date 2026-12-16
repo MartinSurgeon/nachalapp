@@ -10,6 +10,7 @@ import { errorMessage, isNetworkError } from '../api';
 import { notSeenLately } from '../attendance-report';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
+import { activeMembers } from '../members';
 import { formatBalance, insertName, loadBalance, loadMessages, sendMessage, statusLine } from '../messages';
 import { useOptions } from '../options';
 import { NAME, forPerson, plan } from '../sms';
@@ -26,7 +27,7 @@ const route = useRoute();
 const router = useRouter();
 const options = useOptions();
 
-const members = useLiveQuery(() => db.members.toArray());
+const members = useLiveQuery(() => activeMembers());
 const ministries = useLiveQuery(() => db.ministries.toArray());
 const gatherings = useLiveQuery(() => db.gatherings.toArray());
 

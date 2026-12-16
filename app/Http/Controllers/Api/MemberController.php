@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Member;
+use App\Models\MemberNote;
 use App\Models\Ministry;
 use App\Models\Title;
+use App\Models\User;
 use App\Support\MemberPhoto;
 use App\Support\PhoneNumber;
 use App\Support\Relatives;
@@ -27,7 +29,14 @@ class MemberController extends Controller
      */
     public function upsert(Request $request, string $id): JsonResponse
     {
-        Gate::authorize('edit_members');
+        $user = $request->user();
+        $existing = Member::withTrashed()->find($id);
+
+        // Adding someone and changing someone are separate switches for ministry leaders.
+        Gate::authorize($existing ? 'edit_members' : 'add_members');
+        if ($existing && ! $user->canSeeMember($existing->id)) {
+            abort(403, "This person isn't in a ministry you lead.");
+        }
 
         $data = $request->validate([
             'title_id' => ['nullable', 'integer'],
@@ -61,10 +70,18 @@ class MemberController extends Controller
             }
         }
 
-        $member = Member::withTrashed()->find($id);
+        $member = $existing;
         $created = $member === null;
 
-        $member = DB::transaction(function () use ($request, $data, $member, $id, $phone) {
+        // A leader changes only their own ministries: the person stays in any others as they were.
+        $ministryIds = self::ministriesToKeep($user, $member, $data['ministry_ids'] ?? []);
+        if ($created && ! $user->seesEveryone() && array_intersect($ministryIds, $user->ledMinistryIds()) === []) {
+            throw ValidationException::withMessages([
+                'ministry_ids' => 'Choose at least one of your ministries, so you can still see them.',
+            ]);
+        }
+
+        $member = DB::transaction(function () use ($request, $data, $member, $id, $phone, $ministryIds, $user) {
             if ($member === null) {
                 $member = new Member;
                 $member->id = $id;
@@ -109,20 +126,121 @@ class MemberController extends Controller
             $member->updated_at = now();
             $member->save();
 
-            // Ignore ministries deleted while the phone was offline.
-            $ministryIds = Ministry::whereIn('id', $data['ministry_ids'] ?? [])->pluck('id');
             $member->ministries()->sync($ministryIds);
 
             // Family links, kept in step on both sides. Only sent when they were changed, so an
             // edit of someone's address on one phone can't undo a link made on another.
             if ($request->boolean('relatives_sent')) {
-                Relatives::sync($id, $data['relatives'] ?? []);
+                Relatives::sync($id, self::relativesToKeep($user, $id, $data['relatives'] ?? []));
             }
 
             return $member;
         });
+        $user->forgetVisibleMembers();
 
-        return response()->json(['member' => $member->toSyncArray()], $created ? 201 : 200);
+        return response()->json(['member' => $member->fresh(['archivedBy'])->toSyncArray(viewer: $user)], $created ? 201 : 200);
+    }
+
+    /**
+     * Take someone off the lists (they stopped coming, moved away, passed away…) without losing
+     * anything about them. Sending it twice is harmless.
+     */
+    public function archive(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('archive_members');
+        $data = $request->validate([
+            'reason' => ['required', Rule::in(array_keys(config('nachal.archive_reasons')))],
+            'note' => ['nullable', 'string', 'max:500'],
+        ], [
+            'reason.required' => 'Choose why they are being archived.',
+        ]);
+
+        $member = Member::find($id);
+        if ($member === null) {
+            // Deleted meanwhile: nothing left to archive, and the phone shouldn't keep retrying.
+            return response()->json(['member' => null]);
+        }
+
+        if (! $member->isArchived()) {
+            DB::transaction(function () use ($member, $data, $request) {
+                $note = filled($data['note'] ?? null) ? trim($data['note']) : null;
+                $member->forceFill([
+                    'archived_at' => now(),
+                    'archive_reason' => $data['reason'],
+                    'archive_note' => $note,
+                    'archived_by' => $request->user()->id,
+                    'updated_at' => now(),
+                ])->save();
+                MemberNote::record($member, $request->user(), 'archived', config('nachal.archive_reasons.'.$data['reason']), $note);
+            });
+        }
+
+        return response()->json(['member' => $member->fresh(['archivedBy'])->toSyncArray()]);
+    }
+
+    /** Bring an archived person back onto the lists. Sending it twice is harmless. */
+    public function restore(Request $request, string $id): JsonResponse
+    {
+        Gate::authorize('archive_members');
+
+        $member = Member::find($id);
+        if ($member === null) {
+            return response()->json(['member' => null]);
+        }
+
+        if ($member->isArchived()) {
+            DB::transaction(function () use ($member, $request) {
+                $member->forceFill([
+                    'archived_at' => null,
+                    'archive_reason' => null,
+                    'archive_note' => null,
+                    'archived_by' => null,
+                    'updated_at' => now(),
+                ])->save();
+                MemberNote::record($member, $request->user(), 'restored');
+            });
+        }
+
+        return response()->json(['member' => $member->fresh()->toSyncArray()]);
+    }
+
+    /**
+     * The ministries someone ends up in. Ministries deleted while the phone was offline are
+     * ignored. A leader only changes the ministries they lead; the rest stay as they were.
+     *
+     * @return list<int>
+     */
+    private static function ministriesToKeep(User $user, ?Member $member, array $submitted): array
+    {
+        $submitted = Ministry::whereIn('id', $submitted)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if ($user->seesEveryone()) {
+            return $submitted;
+        }
+
+        $led = $user->ledMinistryIds();
+        $current = $member ? $member->ministries()->pluck('ministries.id')->map(fn ($id) => (int) $id)->all() : [];
+
+        return array_values(array_unique([
+            ...array_diff($current, $led),
+            ...array_intersect($submitted, $led),
+        ]));
+    }
+
+    /**
+     * A leader's phone knows only the family links to people it can see, so links to anyone else
+     * are kept as they were, and links it sends to people it can't see are ignored.
+     */
+    private static function relativesToKeep(User $user, string $memberId, array $submitted): array
+    {
+        if ($user->seesEveryone()) {
+            return $submitted;
+        }
+
+        $hidden = collect(Relatives::forMembers(collect([$memberId]))->get($memberId, []))
+            ->reject(fn (array $link) => $user->canSeeMember($link['member_id']));
+        $mine = collect($submitted)->filter(fn (array $link) => $user->canSeeMember($link['member_id']));
+
+        return $hidden->merge($mine)->values()->all();
     }
 
     public function destroy(string $id): Response
@@ -142,9 +260,10 @@ class MemberController extends Controller
         return response()->noContent();
     }
 
-    public function photo(string $id): BinaryFileResponse
+    public function photo(Request $request, string $id): BinaryFileResponse
     {
         $member = Member::findOrFail($id);
+        abort_unless($request->user()->canSeeMember($member->id), 404);
         $disk = Storage::disk(MemberPhoto::DISK);
 
         abort_unless($member->photo_path && $disk->exists($member->photo_path), 404);

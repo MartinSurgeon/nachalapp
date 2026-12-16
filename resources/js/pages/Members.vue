@@ -1,14 +1,18 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import ArchiveSheet from '../components/ArchiveSheet.vue';
 import Icon from '../components/Icon.vue';
+import MemberActions from '../components/MemberActions.vue';
 import MemberRow from '../components/MemberRow.vue';
 import PageHeader from '../components/PageHeader.vue';
 import Sheet from '../components/Sheet.vue';
-import { can } from '../auth';
+import SwipeRow from '../components/SwipeRow.vue';
+import { auth, can } from '../auth';
 import { db } from '../db';
 import { GROUPINGS, groupMembers } from '../grouping';
 import { useLiveQuery } from '../live';
+import { activeMembers } from '../members';
 import { useOptions } from '../options';
 import { displayPhone } from '../phone';
 import { syncState } from '../sync';
@@ -24,7 +28,9 @@ const route = useRoute();
 const router = useRouter();
 const options = useOptions();
 
-const members = useLiveQuery(() => db.members.toArray());
+// Archived people are left out; they have their own page.
+const members = useLiveQuery(() => activeMembers());
+const archivedCount = useLiveQuery(() => db.members.filter((m) => Boolean(m.archived_at)).count());
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
 const ministryNames = computed(() => new Map((ministries.value ?? []).map((m) => [m.id, m.name])));
 
@@ -91,6 +97,31 @@ const groups = computed(() =>
 const filtering = computed(() => Boolean(query.value.trim() || ministry.value));
 const ministryName = computed(() => ministryNames.value.get(ministry.value) ?? '');
 const downloading = computed(() => syncState.syncing && !syncState.lastSync);
+
+// Swipe a row left (or double-click it) to archive; press and hold (or right-click) for everything else.
+const canArchive = computed(() => can('archive_members'));
+const archiveTarget = ref(null);
+const menuTarget = ref(null);
+
+// The first time, say how; after someone has used a gesture, stop saying it.
+const HINT_KEY = 'nachal.archiveHintSeen';
+const showHint = ref(canArchive.value && !localStorage.getItem(HINT_KEY));
+const isMouse = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+function hintSeen() {
+    showHint.value = false;
+    localStorage.setItem(HINT_KEY, '1');
+}
+
+function askArchive(member) {
+    hintSeen();
+    archiveTarget.value = member;
+}
+
+function openMenu(member) {
+    hintSeen();
+    menuTarget.value = member;
+}
 </script>
 
 <template>
@@ -138,7 +169,7 @@ const downloading = computed(() => syncState.syncing && !syncState.lastSync);
                 role="group"
                 aria-label="Show people in a ministry"
             >
-                <button type="button" class="chip" :aria-pressed="!ministry" @click="chooseMinistry(null)">Everyone</button>
+                <button type="button" class="chip" :aria-pressed="!ministry" @click="chooseMinistry(null)">{{ auth.user?.scoped ? 'All yours' : 'Everyone' }}</button>
                 <button
                     v-for="g in ministries"
                     :key="g.id"
@@ -154,11 +185,12 @@ const downloading = computed(() => syncState.syncing && !syncState.lastSync);
 
         <template v-if="members !== undefined">
             <div v-if="!members.length" class="mt-10">
-                <p class="text-section">{{ downloading ? 'Downloading the directory…' : 'No one is in the directory yet.' }}</p>
+                <p class="text-section">{{ downloading ? 'Downloading the directory…' : archivedCount ? 'Everyone here is archived.' : 'No one is in the directory yet.' }}</p>
+                <RouterLink v-if="archivedCount" to="/members/archived" class="btn btn-outline mt-4">See archived people</RouterLink>
                 <p v-if="!downloading" class="mt-2 text-ink-soft">
-                    {{ can('edit_members') ? 'Add the first person to get started.' : 'People appear here once an administrator adds them.' }}
+                    {{ can('add_members') ? 'Add the first person to get started.' : 'People appear here once an administrator adds them.' }}
                 </p>
-                <RouterLink v-if="!downloading && can('edit_members')" to="/members/new" class="btn btn-primary mt-6">
+                <RouterLink v-if="!downloading && can('add_members')" to="/members/new" class="btn btn-primary mt-6">
                     <Icon name="plus" class="size-5" />
                     Add member
                 </RouterLink>
@@ -175,6 +207,15 @@ const downloading = computed(() => syncState.syncing && !syncState.lastSync);
             </div>
 
             <template v-else>
+                <p v-if="showHint" class="mt-2 flex items-start gap-2 rounded-2xl bg-paper px-4 py-3 text-meta text-ink-soft shadow-[inset_0_0_0_1.5px_var(--color-line)]">
+                    <Icon name="archive" class="mt-0.5 size-4 shrink-0 text-umber" />
+                    <span class="flex-1">
+                        {{ isMouse
+                            ? 'Tip: double-click someone to archive them, or right-click for more.'
+                            : 'Tip: swipe someone to the left to archive them, or press and hold for more.' }}
+                    </span>
+                    <button type="button" class="-my-1 -mr-2 font-semibold text-brand" @click="hintSeen">Got it</button>
+                </p>
                 <p v-if="filtering" class="mt-1 text-meta text-ink-soft">
                     {{ filtered.length === 1 ? '1 match' : `${filtered.length} matches` }}{{ ministryName ? ` in ${ministryName}` : '' }}
                 </p>
@@ -191,12 +232,31 @@ const downloading = computed(() => syncState.syncing && !syncState.lastSync);
                     </h2>
                     <ul>
                         <li v-for="m in group.members" :key="m.id">
-                            <MemberRow :member="m" :ministry-names="ministryNames" />
+                            <SwipeRow
+                                :action-label="canArchive ? 'Archive' : ''"
+                                :label="fullName(m)"
+                                @action="askArchive(m)"
+                                @menu="openMenu(m)"
+                            >
+                                <MemberRow :member="m" :ministry-names="ministryNames" />
+                            </SwipeRow>
                         </li>
                     </ul>
                 </section>
+                <RouterLink
+                    v-if="archivedCount && !filtering"
+                    to="/members/archived"
+                    class="mt-6 flex items-center gap-3 border-t border-line py-4 text-ink-soft active:bg-brand-soft/60"
+                >
+                    <Icon name="archive" class="size-5 shrink-0" />
+                    <span class="flex-1">Archived ({{ archivedCount }})</span>
+                    <Icon name="chevron" class="size-5 shrink-0" />
+                </RouterLink>
             </template>
         </template>
+
+        <ArchiveSheet :open="Boolean(archiveTarget)" :member="archiveTarget" @close="archiveTarget = null" />
+        <MemberActions :open="Boolean(menuTarget)" :member="menuTarget" @close="menuTarget = null" @archive="askArchive" />
 
         <Sheet :open="choosingGroup" title="Group the list by" @close="choosingGroup = false">
             <ul class="mt-4 grid gap-2" role="radiogroup" aria-label="Group the list by">
@@ -219,7 +279,7 @@ const downloading = computed(() => syncState.syncing && !syncState.lastSync);
         </Sheet>
 
         <RouterLink
-            v-if="can('edit_members') && members?.length"
+            v-if="can('add_members') && members?.length"
             to="/members/new"
             class="btn btn-primary fixed right-5 z-20 shadow-[0_8px_24px_rgb(94_13_105/0.3)]"
             style="bottom: calc(5.75rem + env(safe-area-inset-bottom))"

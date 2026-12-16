@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Member extends Model
@@ -27,7 +29,30 @@ class Member extends Model
     {
         return [
             'date_of_birth' => 'date:Y-m-d',
+            'archived_at' => 'datetime',
         ];
+    }
+
+    /** Taken off the lists (stopped coming, moved away, passed away…), but kept. */
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    /** Only people still on the lists: not archived. */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->whereNull('archived_at');
+    }
+
+    public function archivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'archived_by');
+    }
+
+    public function notes(): HasMany
+    {
+        return $this->hasMany(MemberNote::class);
     }
 
     public function title(): BelongsTo
@@ -64,11 +89,23 @@ class Member extends Model
      *
      * Pass ministry ids and family links when loading in bulk, to skip queries per member.
      *
+     * Pass the viewer for a ministry leader: they get only their own ministries and the relatives
+     * they may see, so nothing about other people reaches their phone.
+     *
      * @param  list<int>|null  $ministryIds
      * @param  list<array{member_id: string, kind: string}>|null  $relatives
      */
-    public function toSyncArray(?array $ministryIds = null, ?array $relatives = null): array
+    public function toSyncArray(?array $ministryIds = null, ?array $relatives = null, ?User $viewer = null): array
     {
+        $ministryIds ??= $this->ministries()->pluck('ministries.id')->map(fn ($id) => (int) $id)->all();
+        $relatives ??= Relatives::forMembers(collect([$this->id]))->get($this->id, []);
+
+        if ($viewer && ! $viewer->seesEveryone()) {
+            $led = $viewer->ledMinistryIds();
+            $ministryIds = array_values(array_intersect($ministryIds, $led));
+            $relatives = array_values(array_filter($relatives, fn (array $link) => $viewer->canSeeMember($link['member_id'])));
+        }
+
         return [
             'id' => $this->id,
             'title_id' => $this->title_id,
@@ -79,9 +116,13 @@ class Member extends Model
             'location' => $this->location,
             'phone' => $this->phone,
             'email' => $this->email,
-            'ministry_ids' => $ministryIds ?? $this->ministries()->pluck('ministries.id')->map(fn ($id) => (int) $id)->all(),
-            'relatives' => $relatives ?? Relatives::forMembers(collect([$this->id]))->get($this->id, []),
+            'ministry_ids' => $ministryIds,
+            'relatives' => $relatives,
             'photo_url' => $this->photoUrl(),
+            'archived_at' => $this->archived_at?->toIso8601String(),
+            'archive_reason' => $this->archive_reason,
+            'archive_note' => $this->archive_note,
+            'archived_by_name' => $this->archived_at ? $this->archivedBy?->name : null,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'deleted_at' => $this->deleted_at?->toIso8601String(),

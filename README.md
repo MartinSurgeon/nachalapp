@@ -49,9 +49,11 @@ People sign in with their **phone number and password**, and only numbers an adm
 
 **Forgotten password:** an administrator opens the worker in Workers and taps Give a new sign-in code. The old password stops working and the worker is signed out everywhere.
 
-**What each worker can do:** open the worker in Workers and flip the switches: Take attendance (on for new workers), Add and edit members, Send text messages, Manage ministries and titles (add and rename them; deleting stays with administrators). Every worker can look people up. A change reaches the worker's phone at its next sync (within a minute while the app is open), and the server checks every change it receives, so a switched-off permission stops working straight away.
+**What each worker can do:** open the worker in Workers and flip the switches: Take attendance (on for new workers), Add and edit members, Send text messages, Manage ministries and titles (add and rename them; deleting stays with administrators), Archive and bring back members. Every worker can look people up and write follow-up notes. A change reaches the worker's phone at its next sync (within a minute while the app is open), and the server checks every change it receives, so a switched-off permission stops working straight away.
 
-Administrators can also make someone an administrator or a worker, and remove someone's access. No one can remove or demote themselves, and the church always keeps at least one administrator. After 5 wrong tries, a number is locked out for 10 minutes, so codes can't be guessed.
+**Ministry leaders** are a third kind of sign-in. When an administrator adds one (or makes a worker a leader), they choose the ministries that person leads. A leader sees **only the members of those ministries**: nobody else reaches their phone, not even as a family link or in an attendance list. They also see services and their own ministries' meetings, but not other ministries' meetings, and only the texts they sent themselves. Their own switches, for their members only: Take attendance (on for new leaders), Change their members' details, Add new people (someone they add must go into one of their ministries), Send texts to their members. Every leader can look up their members and write follow-up notes. When a leader edits someone, only the leader's own ministries change; the person stays in any others. When the people a leader may see change (someone joins or leaves their ministry, is archived, or the leader is given another ministry), their phone downloads everything again at its next sync and drops anyone they may no longer see. The server checks every request, so a leader can't open or change anyone outside their ministries even by typing an address.
+
+Administrators can also make someone an administrator, a worker or a ministry leader, and remove someone's access. No one can remove or demote themselves, and the church always keeps at least one administrator. After 5 wrong tries, a number is locked out for 10 minutes, so codes can't be guessed.
 
 The first administrator is created on the server:
 
@@ -82,6 +84,21 @@ Numbers from other countries work when typed with `+` or `00`. Members' own phon
 Attendance works offline too, and several ushers can mark the same service on different phones at once (see below).
 
 When two people edit the same member offline, the last one to upload wins. Family links are only sent when they were changed, so editing someone's location on one phone can't undo a link added on another.
+
+## Archiving and follow-up notes
+
+**Archiving** takes someone off the lists without deleting anything: for people who stopped coming, moved away, joined another church or passed away. Archived people don't appear in the members list, attendance, Not seen lately, texts or birthday texts. They're under **Members, then Archived (at the bottom of the list)**, with the reason, who archived them and when, and they can be brought back at any time. Archiving needs the "Archive and bring back members" switch (administrators always can). The app never archives anyone by itself.
+
+Ways to archive, so everyone finds one:
+
+- **Phone:** swipe a row to the left. Halfway shows an Archive button; all the way asks straight away.
+- **Phone:** press and hold a row for a menu: open, call, WhatsApp, write a note, archive.
+- **Computer:** double-click a row to archive; right-click for the menu. A single click still opens the person.
+- **Anywhere:** the Archive button at the bottom of a member's page (also how screen-reader and keyboard users reach it; the keyboard's menu key opens the menu too).
+
+Every archive asks why (Stopped coming, Moved away, Joined another church, Passed away, Another reason) and for an optional note, then shows a toast with **Undo**. It works offline and uploads later; sending it twice is harmless. On the Archived page, swipe left (or double-click) to bring someone back. The reasons are in `config/nachal.php` (`archive_reasons`).
+
+**Follow-up notes** record what happened when someone called or visited a member: a reason chosen with one tap (Sick, Travelled, Working on Sundays, Family matters, Bereaved, Moved away, No answer, Will come on Sunday; `note_reasons` in `config/nachal.php`), or typed ("Something else…"; reasons typed before are offered again), plus what happened and the date. Anyone who can see the member can write one, offline too. Only the writer can change a note; the writer or an administrator can remove it. **"Only administrators can see this"** keeps a note between the writer and the administrators: it never reaches anyone else's phone, and if a note is made confidential later, it's removed from the other phones. Notes show on the member's page under Follow-ups, together with when they were archived and brought back. On **Not seen lately**, each person shows their latest follow-up, and coming back to the app after tapping Call or WhatsApp asks "How did it go?" so the note gets written while it's fresh.
 
 ## Family links
 
@@ -149,13 +166,13 @@ Member photos are stored privately in `storage/app/private/members` and are only
 php artisan test
 ```
 
-Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), titles (the starting four, giving and removing them, colours, who may change them, texts greeting people with their title), and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
+Covers sign-in by phone number (in every common format), adding workers with one-time codes, choosing and changing passwords, lockouts, family links on both sides, sync (including deletions), retry-safe uploads, photo resizing, worker permissions, validation, attendance (two phones marking one service, undoing a mark, retried uploads, future dates, who can delete a list), worker permissions (switching them on and off, what each one allows, phones hearing about changes), titles (the starting four, giving and removing them, colours, who may change them, texts greeting people with their title), archiving (its own permission, reasons, retries, no texts for archived people), follow-up notes (who reads confidential ones, notes made confidential later vanishing from other phones, only the writer editing), ministry leaders (seeing only their members, ministries, family links, meetings and texts; downloading everything again when their members change; adding people only into their ministries; edits leaving other ministries alone), and text messages (the exact request SMSOnlineGH receives, first names, Unicode for Twi letters, counting text length, a send never going out twice, account and connection errors, birthday texts once a year and on 28 February). SMSOnlineGH itself is never called by the tests.
 
 ## Where things are
 
 | | |
 |---|---|
-| `app/Http/Controllers/Api/` | sign-in, passwords, workers and their permissions, sync, members, ministries, attendance, text messages |
+| `app/Http/Controllers/Api/` | sign-in, passwords, workers, leaders and their permissions, sync, members (and archiving), notes, ministries, attendance, text messages |
 | `app/Support/Sms/` | sending through SMSOnlineGH (`SmsOnlineGh.php`), test mode (`LogGateway.php`), text length (`SmsText.php`) |
 | `app/Console/Commands/SendBirthdayTexts.php` | the birthday texts, run by the scheduler in `routes/console.php` |
 | `app/Support/Relatives.php` | keeps family links in step on both people |
@@ -172,6 +189,10 @@ Covers sign-in by phone number (in every common format), adding workers with one
 | `resources/js/theme.js` | the Automatic / Light / Dark setting |
 | `resources/js/titles.js`, `title-store.js` | titles: changes, and the short form and colour shown before names |
 | `resources/js/components/PhotoViewer.vue`, `PhotoFramer.vue` | the full-screen photo, and framing the face in a new photo |
+| `resources/js/components/SwipeRow.vue` | swipe, press and hold, double-click and right-click on a list row |
+| `resources/js/components/ArchiveSheet.vue`, `pages/Archived.vue`, `members.js` | archiving and bringing back, offline |
+| `resources/js/notes.js`, `components/NoteSheet.vue`, `FollowUps.vue` | follow-up notes |
+| `app/Models/User.php` | roles and permissions, and which members a ministry leader may see (`visibleMemberSet`, `scopeKey`) |
 | `resources/images/` | the logo, as used inside the app |
 | `public/sw.js` | service worker |
 

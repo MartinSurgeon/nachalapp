@@ -5,6 +5,8 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -56,16 +58,68 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
-    /** Administrators can do everything; a worker only what an administrator switched on. */
+    public function isLeader(): bool
+    {
+        return $this->role === 'leader';
+    }
+
+    /** Administrators and workers see the whole church; a ministry leader only their ministries. */
+    public function seesEveryone(): bool
+    {
+        return ! $this->isLeader();
+    }
+
+    /** The ministries this person leads (deleted ministries drop out by themselves). */
+    public function ledMinistries(): BelongsToMany
+    {
+        return $this->belongsToMany(Ministry::class, 'ministry_leaders')->withTimestamps();
+    }
+
+    /** @return list<int> */
+    public function ledMinistryIds(): array
+    {
+        return $this->ledMinistries()->orderBy('ministries.id')->pluck('ministries.id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** The switches that apply to this person's role: config 'permissions' or 'leader_permissions'. */
+    public static function permissionKeysFor(string $role): array
+    {
+        return match ($role) {
+            'leader' => array_keys(config('nachal.leader_permissions')),
+            'worker' => array_keys(config('nachal.permissions')),
+            default => [],
+        };
+    }
+
+    /** Every ability the app knows about, whatever the role. */
+    public static function allAbilities(): array
+    {
+        return array_values(array_unique([
+            ...array_keys(config('nachal.permissions')),
+            ...array_keys(config('nachal.leader_permissions')),
+        ]));
+    }
+
+    /**
+     * Administrators can do everything; others only what an administrator switched on for their
+     * role. A worker who may edit members may also add them; a leader has a separate switch.
+     */
     public function hasPermission(string $permission): bool
     {
-        return $this->isAdmin() || in_array($permission, $this->permissions ?? [], true);
+        if ($this->isAdmin()) {
+            return true;
+        }
+        if ($permission === 'add_members' && ! $this->isLeader()) {
+            return $this->hasPermission('edit_members');
+        }
+
+        return in_array($permission, $this->grantedPermissions(), true);
     }
 
     /** The permissions switched on for this person, in the order config/nachal.php lists them. */
     public function grantedPermissions(): array
     {
-        return array_values(array_intersect(array_keys(config('nachal.permissions')), $this->permissions ?? []));
+        return array_values(array_intersect(self::permissionKeysFor((string) $this->role), $this->permissions ?? []));
     }
 
     /**
@@ -76,10 +130,67 @@ class User extends Authenticatable
     public function abilities(): array
     {
         $abilities = ['manage' => $this->isAdmin()];
-        foreach (array_keys(config('nachal.permissions')) as $permission) {
+        foreach (self::allAbilities() as $permission) {
             $abilities[$permission] = $this->hasPermission($permission);
         }
 
         return $abilities;
+    }
+
+    /** @var array<string, true>|null The member ids a leader may see, worked out once per request. */
+    private ?array $visibleMembers = null;
+
+    /**
+     * The members a leader may see, as a set (id => true): people in a ministry they lead who are
+     * not archived. Null means everyone.
+     *
+     * @return array<string, true>|null
+     */
+    public function visibleMemberSet(): ?array
+    {
+        if ($this->seesEveryone()) {
+            return null;
+        }
+
+        return $this->visibleMembers ??= DB::table('member_ministry')
+            ->join('members', 'members.id', '=', 'member_ministry.member_id')
+            ->whereIn('member_ministry.ministry_id', $this->ledMinistryIds())
+            ->whereNull('members.deleted_at')
+            ->whereNull('members.archived_at')
+            ->distinct()
+            ->pluck('members.id')
+            ->mapWithKeys(fn ($id) => [$id => true])
+            ->all();
+    }
+
+    /** Forget the worked-out set, after a change that could alter it. */
+    public function forgetVisibleMembers(): void
+    {
+        $this->visibleMembers = null;
+    }
+
+    public function canSeeMember(string $memberId): bool
+    {
+        $set = $this->visibleMemberSet();
+
+        return $set === null || isset($set[$memberId]);
+    }
+
+    /**
+     * Changes whenever the set of people this person may see changes (a leader given another
+     * ministry, someone leaving their ministry, a role change). Phones send it back with each
+     * sync; when it no longer matches, they download everything again, dropping anyone they
+     * may no longer see.
+     */
+    public function scopeKey(): string
+    {
+        $set = $this->visibleMemberSet();
+        if ($set === null) {
+            return 'all';
+        }
+        $ids = array_keys($set);
+        sort($ids);
+
+        return 'leader-'.substr(sha1(implode(',', $this->ledMinistryIds()).'|'.implode(',', $ids)), 0, 16);
     }
 }

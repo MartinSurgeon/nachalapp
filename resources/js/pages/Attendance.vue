@@ -11,6 +11,7 @@ import { notSeenLately } from '../attendance-report';
 import { can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
+import { activeMembers } from '../members';
 import { useOptions } from '../options';
 import { monthName, parseDate, todayYmd } from '../util';
 
@@ -24,7 +25,7 @@ const today = todayYmd();
 
 const gatherings = useLiveQuery(() => db.gatherings.orderBy('held_on').reverse().toArray());
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
-const members = useLiveQuery(() => db.members.toArray());
+const members = useLiveQuery(() => activeMembers());
 const ministryNames = computed(() => new Map((ministries.value ?? []).map((m) => [m.id, m.name])));
 
 const weeks = computed(() => options.value.missing_after_weeks ?? 3);

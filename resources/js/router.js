@@ -5,6 +5,7 @@ import Home from './pages/Home.vue';
 import Members from './pages/Members.vue';
 import MemberShow from './pages/MemberShow.vue';
 import MemberForm from './pages/MemberForm.vue';
+import Archived from './pages/Archived.vue';
 import Ministries from './pages/Ministries.vue';
 import Titles from './pages/Titles.vue';
 import Account from './pages/Account.vue';
@@ -22,7 +23,8 @@ const routes = [
     { path: '/login', component: Login, meta: { guest: true } },
     { path: '/', component: Home, meta: { tab: 'home' } },
     { path: '/members', component: Members, meta: { tab: 'members' } },
-    { path: '/members/new', component: MemberForm, meta: { can: 'edit_members' } },
+    { path: '/members/new', component: MemberForm, meta: { can: 'add_members' } },
+    { path: '/members/archived', component: Archived, meta: { tab: 'members' } },
     { path: '/members/:id', component: MemberShow, props: true, meta: { tab: 'members' } },
     { path: '/members/:id/edit', component: MemberForm, props: true, meta: { can: 'edit_members' } },
     { path: '/attendance', component: Attendance, meta: { tab: 'attendance' } },

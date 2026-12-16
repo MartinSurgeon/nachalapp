@@ -10,12 +10,13 @@ import { notSeenLately } from '../attendance-report';
 import { can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
+import { activeMembers } from '../members';
 import { useOptions } from '../options';
 import { syncState } from '../sync';
 import { byName, monthName, parseDate, people, todayYmd, weekday } from '../util';
 
 const options = useOptions();
-const members = useLiveQuery(() => db.members.toArray());
+const members = useLiveQuery(() => activeMembers());
 const ministries = useLiveQuery(() => db.ministries.toArray());
 const gatherings = useLiveQuery(() => db.gatherings.toArray());
 
@@ -87,7 +88,7 @@ const recent = computed(() =>
                 <template v-else-if="downloading">Downloading the directory…</template>
                 <template v-else>No one is in the directory yet.</template>
             </p>
-            <RouterLink v-if="!members.length && !downloading && can('edit_members')" to="/members/new" class="btn btn-primary mt-6">
+            <RouterLink v-if="!members.length && !downloading && can('add_members')" to="/members/new" class="btn btn-primary mt-6">
                 <Icon name="plus" class="size-5" />
                 Add the first member
             </RouterLink>
