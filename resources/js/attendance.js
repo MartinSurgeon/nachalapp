@@ -1,10 +1,13 @@
-import { db } from './db';
+import { db, getMeta, setMeta } from './db';
+import { auth } from './auth';
+import { deviceId } from './device';
 import { requestSync } from './sync';
 
 /*
   Taking attendance, on this phone first. Every tap is saved straight away and
   queued; the queue keeps one entry per list, holding only the marks made here,
-  so two ushers marking the same service on different phones add up.
+  so two ushers marking the same service on different phones add up. Each phone
+  also keeps its own visitor count, and the server adds the phones' counts up.
 */
 
 /**
@@ -44,27 +47,29 @@ function detailsOf(gathering) {
         title: gathering.title,
         held_on: gathering.held_on,
         ministry_id: gathering.ministry_id ?? null,
+        service_id: gathering.service_id ?? null,
     };
 }
 
 /**
- * Add to this list's queued change: the details (when started here), the visitor
- * count (only when changed here, so phones don't reset each other's) and the marks made here.
+ * Add to this list's queued change: the details (when started here), this phone's own visitor
+ * count (only when changed here) and the marks made here.
  */
-async function queue(id, { details = null, visitors = null, marks = {} }) {
+async function queue(id, { details = null, visitorsMine = null, marks = {} }) {
     const earlier = await db.outbox
         .where('gathering_id')
         .equals(id)
         .filter((op) => op.type === 'gathering')
         .toArray();
-    const merged = { details: null, visitors: null, marks: {} };
+    const merged = { details: null, visitors: null, visitors_mine: null, marks: {} };
     for (const op of earlier) {
         if (op.details) merged.details = op.details;
         if (op.visitors !== null && op.visitors !== undefined) merged.visitors = op.visitors;
+        if (op.visitors_mine !== null && op.visitors_mine !== undefined) merged.visitors_mine = op.visitors_mine;
         Object.assign(merged.marks, op.marks);
     }
     if (details) merged.details = details;
-    if (visitors !== null) merged.visitors = visitors;
+    if (visitorsMine !== null) merged.visitors_mine = visitorsMine;
     Object.assign(merged.marks, marks);
 
     await db.outbox.bulkDelete(earlier.map((op) => op.seq));
@@ -73,14 +78,20 @@ async function queue(id, { details = null, visitors = null, marks = {} }) {
         gathering_id: id,
         details: merged.details,
         visitors: merged.visitors,
+        visitors_mine: merged.visitors_mine,
         marks: merged.marks,
         queued_at: new Date().toISOString(),
     });
 }
 
+/** The same list's id on every phone: a service's list is named by the service, not its name. */
+export function listId({ title, held_on, service_id = null }) {
+    return gatheringId(service_id ? `service:${service_id}` : title, held_on);
+}
+
 /** Open the list for a service, starting it if no one has yet. Returns its id. */
-export async function startGathering({ title, held_on, ministry_id = null }) {
-    const id = gatheringId(title, held_on);
+export async function startGathering({ title, held_on, ministry_id = null, service_id = null }) {
+    const id = listId({ title, held_on, service_id });
     await db.transaction('rw', db.gatherings, db.outbox, async () => {
         if (await db.gatherings.get(id)) return;
         const gathering = {
@@ -88,8 +99,12 @@ export async function startGathering({ title, held_on, ministry_id = null }) {
             title: title.trim(),
             held_on,
             ministry_id,
+            service_id,
             visitor_count: 0,
+            visitor_counts: {},
             present_ids: [],
+            marked: {},
+            markers: {},
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
             deleted_at: null,
@@ -102,35 +117,76 @@ export async function startGathering({ title, held_on, ministry_id = null }) {
     return id;
 }
 
+/** Who marked someone, as this phone knows it: { by (user id or null), at, name }. */
+export function markOf(gathering, memberId) {
+    const mark = gathering?.marked?.[memberId];
+    if (!mark) return null;
+    const [by, at] = mark;
+    return { by, at, name: by ? (gathering.markers?.[by] ?? null) : null };
+}
+
 /**
  * Mark someone present, or undo it. Flips what is stored (not what the screen last
  * showed), so a quick double tap always ends where it started.
+ *
+ * Undoing a tap made on this phone sends "not mine any more": on the server it removes only a
+ * mark you made, so if another usher marked them meanwhile, theirs stays. Unticking someone
+ * this phone shows as marked by another usher (and never ticked here) is a real correction,
+ * and removes their mark.
  */
 export async function togglePresent(id, memberId) {
-    await db.transaction('rw', db.gatherings, db.outbox, async () => {
+    const me = auth.user?.id ?? null;
+    await db.transaction('rw', db.gatherings, db.outbox, db.meta, async () => {
         const gathering = await db.gatherings.get(id);
         if (!gathering) return;
         const ids = new Set(gathering.present_ids ?? []);
-        const present = !ids.has(memberId);
-        if (present) ids.add(memberId);
-        else ids.delete(memberId);
-        await db.gatherings.update(id, { present_ids: [...ids], _pending: true });
-        await queue(id, { marks: { [memberId]: present } });
+        const marked = { ...(gathering.marked ?? {}) };
+        const markers = { ...(gathering.markers ?? {}) };
+        // Who this phone ticked itself, per list. Kept apart from the list, which the server's copy replaces.
+        const tickedHere = (await getMeta('ticked_here')) ?? {};
+        const here = new Set(tickedHere[id] ?? []);
+        let mark;
+        if (ids.has(memberId)) {
+            const by = marked[memberId]?.[0] ?? null;
+            mark = !here.has(memberId) && by && by !== me ? 'theirs' : false;
+            ids.delete(memberId);
+            delete marked[memberId];
+            here.delete(memberId);
+        } else {
+            mark = true;
+            ids.add(memberId);
+            marked[memberId] = [me, new Date().toISOString()];
+            if (me) markers[me] = auth.user.name;
+            here.add(memberId);
+        }
+        delete tickedHere[id];
+        if (here.size) tickedHere[id] = [...here];
+        // Only the most recent lists matter: a mistaken tap is undone within minutes.
+        const keep = Object.keys(tickedHere).slice(-20);
+        await setMeta('ticked_here', Object.fromEntries(keep.map((k) => [k, tickedHere[k]])));
+        await db.gatherings.update(id, { present_ids: [...ids], marked, markers, _pending: true });
+        await queue(id, { marks: { [memberId]: mark } });
     });
     syncSoon();
 }
 
 /**
- * Count visitors (people who aren't in the directory) up or down. Adds to the stored
- * count, so quick taps all count even before the screen catches up.
+ * Count visitors (people who aren't in the directory) up or down. This phone keeps its own
+ * count, so taps on two phones add up; the total never goes below none.
  */
 export async function changeVisitors(id, by) {
+    const device = deviceId();
     await db.transaction('rw', db.gatherings, db.outbox, async () => {
         const gathering = await db.gatherings.get(id);
         if (!gathering) return;
-        const visitor_count = Math.max(0, Math.min(100000, (gathering.visitor_count ?? 0) + by));
-        await db.gatherings.update(id, { visitor_count, _pending: true });
-        await queue(id, { visitors: visitor_count });
+        const total = gathering.visitor_count ?? 0;
+        const step = Math.max(-total, by);
+        if (!step) return;
+        const counts = { ...(gathering.visitor_counts ?? {}) };
+        const mine = (counts[device] ?? 0) + step;
+        counts[device] = mine;
+        await db.gatherings.update(id, { visitor_count: total + step, visitor_counts: counts, _pending: true });
+        await queue(id, { visitorsMine: mine });
     });
     syncSoon();
 }

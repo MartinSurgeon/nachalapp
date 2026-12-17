@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Gathering;
 use App\Models\Member;
 use App\Models\Ministry;
+use App\Models\Service;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -63,7 +64,7 @@ class MinistryLeadersTest extends TestCase
         $admin = $this->admin();
 
         $this->actingAs($admin)->getJson('/api/workers')
-            ->assertJsonPath('leader_permissions.0.label', 'Take attendance')
+            ->assertJsonPath('leader_permissions.0.label', 'Take attendance at their ministry meetings')
             ->assertJsonPath('leader_permissions.2.key', 'add_members')
             ->assertJsonPath('leader_permissions.2.label', 'Add new people');
 
@@ -95,8 +96,8 @@ class MinistryLeadersTest extends TestCase
         $this->actingAs($admin)->putJson("/api/workers/{$leader->id}", ['role' => 'worker'])
             ->assertOk()
             ->assertJsonPath('worker.ministry_ids', [])
-            // A worker's own usual switches, not the leader ones.
-            ->assertJsonPath('worker.permissions', ['take_attendance']);
+            // A worker's own usual switches (none), not the leader ones.
+            ->assertJsonPath('worker.permissions', []);
         $this->assertSame(0, DB::table('ministry_leaders')->count());
     }
 
@@ -229,8 +230,12 @@ class MinistryLeadersTest extends TestCase
     public function test_a_leader_marks_only_their_members_and_their_own_meetings(): void
     {
         $leader = $this->leader();
+        // At a service, a leader marks only where an administrator made them an usher.
+        $first = Service::create(['name' => 'First service']);
         $id = (string) Str::uuid();
-        Gathering::forceCreate(['id' => $id, 'title' => 'Sunday service', 'held_on' => now()->toDateString(), 'visitor_count' => 0]);
+        Gathering::forceCreate(['id' => $id, 'title' => 'First service', 'service_id' => $first->id, 'held_on' => now()->toDateString(), 'visitor_count' => 0]);
+        $this->actingAs($leader)->postJson("/api/gatherings/{$id}", ['marks' => []])->assertForbidden();
+        $first->ushers()->attach($leader);
         DB::table('gathering_member')->insert(['gathering_id' => $id, 'member_id' => $this->kofi->id]);
 
         $this->actingAs($leader)->postJson("/api/gatherings/{$id}", ['marks' => [
@@ -247,7 +252,10 @@ class MinistryLeadersTest extends TestCase
 
         $this->actingAs($leader)->postJson('/api/gatherings/'.Str::uuid(), [
             'details_sent' => true, 'title' => 'Rehearsal', 'held_on' => now()->toDateString(), 'ministry_id' => $this->youth->id,
-        ])->assertCreated()->assertJsonPath('gathering.ministry_id', null);
+        ])->assertForbidden();
+        $this->actingAs($leader)->postJson('/api/gatherings/'.Str::uuid(), [
+            'details_sent' => true, 'title' => 'Choir meeting', 'held_on' => now()->toDateString(), 'ministry_id' => $this->choir->id,
+        ])->assertCreated()->assertJsonPath('gathering.ministry_id', $this->choir->id);
     }
 
     public function test_a_leader_texts_only_their_members_and_sees_only_their_own_texts(): void

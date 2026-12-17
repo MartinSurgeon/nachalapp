@@ -27,9 +27,10 @@ const weeks = computed(() => options.value.missing_after_weeks ?? 3);
 
 const members = useLiveQuery(() => activeMembers());
 const gatherings = useLiveQuery(() => db.gatherings.toArray());
+const allServices = useLiveQuery(() => db.services.toArray());
 
 const recorded = computed(() => serviceDays(gatherings.value ?? [], today).length);
-const list = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, today));
+const list = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, today, allServices.value ?? []));
 
 // The latest follow-up for each person, so nobody calls someone who was called yesterday.
 const notes = useLiveQuery(() => db.notes.filter((n) => n.kind === 'note').toArray());

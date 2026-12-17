@@ -20,7 +20,8 @@ import { areaKey, areas, normalizeDigitalAddress } from '../area-store';
 import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
 import { displayPhone, normalizePhone } from '../phone';
-import { goBack, todayYmd } from '../util';
+import { birthValue, daysInMonth, goBack, monthName, parseBirth, todayYmd } from '../util';
+import { hasParts, serviceLabel } from '../services';
 
 const props = defineProps({ id: { type: String, default: null } });
 const router = useRouter();
@@ -36,18 +37,23 @@ const form = reactive({
     first_name: '',
     last_name: '',
     gender: '',
-    date_of_birth: '',
+    // Date of birth in parts, so the year can be left out: "25", "12", "" is 25 December.
+    birth_day: '',
+    birth_month: '',
+    birth_year: '',
     area_id: null,
+    // A place not in the list of areas yet: the server adds it when the person is saved.
+    new_area: '',
     directions: '',
     digital_address: '',
     phone: '',
     email: '',
     ministry_ids: [],
+    service_ids: [],
     relatives: [],
 });
 let initialRelatives = '[]';
-// A record from before areas, when this phone hasn't downloaded them yet: the place as it was typed.
-const legacyLocation = ref('');
+let initialServices = '[]';
 
 // A ministry leader's phone only has their own ministries, and they only see people in one of them.
 const scoped = computed(() => Boolean(auth.user?.scoped));
@@ -71,21 +77,27 @@ if (!isNew) {
             first_name: member.first_name ?? '',
             last_name: member.last_name ?? '',
             gender: member.gender ?? '',
-            date_of_birth: member.date_of_birth ?? '',
+            birth_day: parseBirth(member.date_of_birth)?.d ?? '',
+            birth_month: parseBirth(member.date_of_birth)?.m ?? '',
+            birth_year: parseBirth(member.date_of_birth)?.y ?? '',
             area_id: member.area_id ?? null,
+            new_area: '',
             directions: member.directions ?? '',
             digital_address: member.digital_address ?? '',
             phone: member.phone ? displayPhone(member.phone, options.value.phone_country_code) : '',
             email: member.email ?? '',
             ministry_ids: [...(member.ministry_ids ?? [])],
+            service_ids: [...(member.service_ids ?? [])],
             relatives: sortLinks(member.relatives ?? []).map((link) => ({ ...link })),
         });
         initialRelatives = JSON.stringify(form.relatives);
+        initialServices = JSON.stringify([...form.service_ids].sort((a, b) => a - b));
+        // A place typed in but not uploaded yet, or a record from before areas: the name as typed.
         if (!('area_id' in member) && member.location?.trim()) {
             const typed = member.location.trim();
             const match = [...areas.values()].find((a) => areaKey(a.name) === areaKey(typed));
             if (match) form.area_id = match.id;
-            else legacyLocation.value = typed;
+            else form.new_area = typed;
         }
         status.value = 'ready';
     });
@@ -138,6 +150,23 @@ function clearPhoto() {
 
 onBeforeUnmount(() => setNewPhoto(null));
 
+// The services and churches someone can be put in: each with a list of its own, not open to everyone.
+const services = useLiveQuery(() => db.services.toArray());
+const serviceChoices = computed(() =>
+    (services.value ?? [])
+        .filter((s) => !s.open && !hasParts(s, services.value))
+        .map((s) => ({ ...s, label: serviceLabel(s, services.value) }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+);
+// Through a ministry, someone is in a service already: shown ticked, and not changed here.
+const throughMinistry = (s) => (s.ministry_ids ?? []).some((id) => form.ministry_ids.includes(id));
+
+function toggleService(id) {
+    const i = form.service_ids.indexOf(id);
+    if (i >= 0) form.service_ids.splice(i, 1);
+    else form.service_ids.push(id);
+}
+
 function toggleMinistry(id) {
     const i = form.ministry_ids.indexOf(id);
     if (i >= 0) form.ministry_ids.splice(i, 1);
@@ -174,11 +203,39 @@ function removeRelative(memberId) {
 const errors = reactive({});
 
 // Clear a field's error as soon as it's edited.
-for (const key of ['first_name', 'last_name', 'gender', 'date_of_birth', 'phone', 'email', 'digital_address']) {
+for (const key of ['first_name', 'last_name', 'gender', 'phone', 'email', 'digital_address']) {
     watch(
         () => form[key],
         () => delete errors[key],
     );
+}
+watch(
+    () => [form.birth_day, form.birth_month, form.birth_year],
+    () => delete errors.date_of_birth,
+);
+
+// An administrator chooses whether the year of birth is asked. Someone whose year is already
+// saved keeps it on the form, so it isn't hidden or lost.
+const askYear = computed(() => options.value.birth_year !== false || Boolean(form.birth_year));
+const thisYear = Number(today.slice(0, 4));
+const days = Array.from({ length: 31 }, (_, i) => i + 1);
+const months = Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: monthName(i) }));
+
+function birthError() {
+    const day = Number(form.birth_day) || 0;
+    const month = Number(form.birth_month) || 0;
+    const yearText = String(form.birth_year ?? '').trim();
+    if (!day && !month && !yearText) return '';
+    if (!day || !month) return 'Choose both the day and the month.';
+    if (yearText) {
+        const year = Number(yearText);
+        if (!/^\d{4}$/.test(yearText) || year <= 1900) return 'Type the year with four numbers, like 1988.';
+        if (year > thisYear || birthValue(year, month, day) > today) return 'The date of birth cannot be in the future.';
+        if (day > daysInMonth(month, year)) return `${monthName(month - 1)} ${year} had only ${daysInMonth(month, year)} days.`;
+    } else if (day > daysInMonth(month, 0)) {
+        return `${monthName(month - 1)} has only ${daysInMonth(month, 0)} days.`;
+    }
+    return '';
 }
 
 function validate() {
@@ -186,7 +243,8 @@ function validate() {
     if (!form.first_name.trim()) errors.first_name = 'Enter a first name.';
     if (!form.last_name.trim()) errors.last_name = 'Enter a last name.';
     if (!form.gender) errors.gender = 'Choose a gender.';
-    if (form.date_of_birth && form.date_of_birth > today) errors.date_of_birth = 'The date of birth cannot be in the future.';
+    const birth = birthError();
+    if (birth) errors.date_of_birth = birth;
     if (form.phone.trim() && !normalizePhone(form.phone, options.value.phone_country_code)) {
         errors.phone = "That doesn't look like a phone number. Type it like 0241234567.";
     }
@@ -220,12 +278,14 @@ async function submit() {
                 phone: normalizePhone(form.phone, options.value.phone_country_code),
                 email: form.email.trim().toLowerCase(),
                 digital_address: normalizeDigitalAddress(form.digital_address) ?? '',
-                legacy_location: form.area_id === null ? legacyLocation.value : '',
+                date_of_birth: birthValue(String(form.birth_year ?? '').trim(), form.birth_month, form.birth_day),
+                new_area: form.area_id === null ? form.new_area.trim() : '',
             },
             {
                 photo: newPhoto.value,
                 removePhoto: removePhoto.value && !newPhoto.value,
                 relativesChanged: JSON.stringify(form.relatives) !== initialRelatives,
+                servicesChanged: JSON.stringify([...form.service_ids].sort((a, b) => a - b)) !== initialServices,
             },
         );
         // navigator.onLine stays true when only the server is unreachable, so trust the last sync too.
@@ -356,20 +416,40 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                 <p v-if="errors.gender" id="gender-error" class="field-error">{{ errors.gender }}</p>
             </fieldset>
 
-            <div>
-                <label for="date_of_birth" class="field-label">Date of birth</label>
-                <input
-                    id="date_of_birth"
-                    v-model="form.date_of_birth"
-                    type="date"
-                    class="field-input"
-                    min="1900-01-01"
-                    :max="today"
-                    :aria-invalid="invalid('date_of_birth')"
-                    :aria-describedby="describedBy('date_of_birth')"
-                />
+            <fieldset :aria-describedby="describedBy('date_of_birth') ?? (askYear ? 'birth-hint' : undefined)">
+                <legend class="field-label">{{ askYear ? 'Date of birth' : 'Birthday' }}</legend>
+                <div class="grid gap-3" :class="askYear ? 'grid-cols-[5.5rem_minmax(0,1fr)_6.5rem]' : 'grid-cols-[5.5rem_minmax(0,1fr)]'">
+                    <div>
+                        <label for="birth_day" class="mb-1 block text-meta text-ink-soft">Day</label>
+                        <select id="birth_day" v-model="form.birth_day" class="field-input field-select" :aria-invalid="invalid('date_of_birth')">
+                            <option value="">–</option>
+                            <option v-for="d in days" :key="d" :value="d">{{ d }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="birth_month" class="mb-1 block text-meta text-ink-soft">Month</label>
+                        <select id="birth_month" v-model="form.birth_month" class="field-input field-select" :aria-invalid="invalid('date_of_birth')">
+                            <option value="">–</option>
+                            <option v-for="m in months" :key="m.value" :value="m.value">{{ m.label }}</option>
+                        </select>
+                    </div>
+                    <div v-if="askYear">
+                        <label for="birth_year" class="mb-1 block text-meta text-ink-soft">Year</label>
+                        <input
+                            id="birth_year"
+                            v-model="form.birth_year"
+                            class="field-input"
+                            inputmode="numeric"
+                            maxlength="4"
+                            autocomplete="off"
+                            placeholder="1988"
+                            :aria-invalid="invalid('date_of_birth')"
+                        />
+                    </div>
+                </div>
                 <p v-if="errors.date_of_birth" id="date_of_birth-error" class="field-error">{{ errors.date_of_birth }}</p>
-            </div>
+                <p v-else-if="askYear" id="birth-hint" class="field-hint">Leave the year empty if they don't know it.</p>
+            </fieldset>
 
             <fieldset class="space-y-5">
                 <legend class="sr-only">Contact</legend>
@@ -412,13 +492,12 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                 <legend class="mb-4 text-name font-bold">Where they live</legend>
                 <div>
                     <label for="area" class="field-label">Area</label>
-                    <AreaPicker id="area" v-model="form.area_id" described-by="area-hint" />
-                    <p v-if="legacyLocation && form.area_id === null" id="area-hint" class="field-hint">
-                        It said “{{ legacyLocation }}” before. Choose the area it belongs to, or leave it and it's kept.
+                    <AreaPicker id="area" v-model="form.area_id" v-model:new-name="form.new_area" described-by="area-hint" />
+                    <p v-if="form.new_area" id="area-hint" class="field-hint">
+                        “{{ form.new_area }}” is added to the list of areas when you save.
                     </p>
                     <p v-else id="area-hint" class="field-hint">
-                        Used to group people and to text everyone in one area.
-                        <RouterLink v-if="canEditTitles" to="/areas" class="font-semibold text-brand underline underline-offset-4">Add or change areas</RouterLink>
+                        Not in the list? Type it and add it there.
                     </p>
                 </div>
                 <div>
@@ -504,6 +583,26 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                     Once saved, they're no longer in a ministry you lead, so they'll drop off your phone.
                 </p>
                 <p v-else-if="scoped" class="field-hint">Their other ministries, if any, stay as they are.</p>
+            </fieldset>
+
+            <fieldset v-if="serviceChoices.length">
+                <legend class="field-label">Services and churches</legend>
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        v-for="s in serviceChoices"
+                        :key="s.id"
+                        type="button"
+                        role="checkbox"
+                        class="chip"
+                        :aria-checked="form.service_ids.includes(s.id) || throughMinistry(s)"
+                        :disabled="throughMinistry(s) && !form.service_ids.includes(s.id)"
+                        @click="toggleService(s.id)"
+                    >
+                        <Icon v-if="form.service_ids.includes(s.id) || throughMinistry(s)" name="check" class="-ml-1 mr-1 size-4" />
+                        {{ s.label }}
+                    </button>
+                </div>
+                <p class="field-hint">Whoever marks a list sees them on it. Choose more than one if they go to more than one.</p>
             </fieldset>
         </form>
 

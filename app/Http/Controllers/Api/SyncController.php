@@ -8,6 +8,8 @@ use App\Models\Gathering;
 use App\Models\Member;
 use App\Models\MemberNote;
 use App\Models\Ministry;
+use App\Models\Service;
+use App\Models\Setting;
 use App\Models\Title;
 use App\Support\Backups;
 use App\Support\Relatives;
@@ -57,6 +59,16 @@ class SyncController extends Controller
             ->groupBy('member_id')
             ->map(fn ($rows) => $rows->pluck('ministry_id')->map(fn ($id) => (int) $id)->values()->all());
 
+        // The services and churches each person was put in one by one.
+        $serviceIds = DB::table('member_service')
+            ->join('services', 'services.id', '=', 'member_service.service_id')
+            ->whereNull('services.deleted_at')
+            ->whereIn('member_service.member_id', $members->pluck('id'))
+            ->orderBy('member_service.service_id')
+            ->get(['member_service.member_id', 'member_service.service_id'])
+            ->groupBy('member_id')
+            ->map(fn ($rows) => $rows->pluck('service_id')->map(fn ($id) => (int) $id)->values()->all());
+
         $relatives = Relatives::forMembers($members->pluck('id'));
         if ($visible !== null) {
             // Family links to people outside their ministries stay off a leader's phone.
@@ -81,6 +93,13 @@ class SyncController extends Controller
             ->orderBy('name')
             ->get();
 
+        // Services and churches, for everyone: their names, ministries and ushers, not who is in them.
+        $services = Service::query()
+            ->with(['ministries:id', 'ushers:id,name'])
+            ->when($since, fn ($q) => $q->withTrashed()->where('updated_at', '>=', $since))
+            ->orderBy('name')
+            ->get();
+
         // Attendance from the last year or so; older lists stay on the server.
         $gatherings = Gathering::query()
             ->when($since, fn ($q) => $q->withTrashed()->where('updated_at', '>=', $since))
@@ -89,10 +108,6 @@ class SyncController extends Controller
             ->when($led !== null, fn ($q) => $q->where(fn ($q) => $q->whereNull('ministry_id')->orWhereIn('ministry_id', $led)))
             ->orderBy('held_on')
             ->get();
-        $presentIds = Gathering::presentIds($gatherings->pluck('id'));
-        if ($visible !== null) {
-            $presentIds = $presentIds->map(fn (array $ids) => array_values(array_filter($ids, fn ($id) => isset($visible[$id]))));
-        }
 
         // Follow-up notes. A note this person may not read (confidential, or someone they can no
         // longer see) goes out only as "remove it", so it disappears from phones that had it.
@@ -114,22 +129,24 @@ class SyncController extends Controller
             'backup' => $user->isAdmin() ? Backups::status() : null,
             'full' => $since === null,
             'scope' => $scope,
-            'members' => $members->map(fn (Member $m) => $m->toSyncArray($ministryIds->get($m->id, []), $relatives->get($m->id, [])))->values(),
+            'members' => $members->map(fn (Member $m) => $m->toSyncArray($ministryIds->get($m->id, []), $relatives->get($m->id, []), serviceIds: $serviceIds->get($m->id, [])))->values(),
             'notes' => $notes,
             'ministries' => $ministries->map(fn (Ministry $m) => $m->toSyncArray())->values(),
             'titles' => $titles->map(fn (Title $t) => $t->toSyncArray())->values(),
             'areas' => $areas->map(fn (Area $a) => $a->toSyncArray())->values(),
-            'gatherings' => $gatherings->map(fn (Gathering $g) => $g->toSyncArray($presentIds->get($g->id, [])))->values(),
+            'services' => $services->map(fn (Service $s) => $s->toSyncArray())->values(),
+            'gatherings' => Gathering::syncArrays($gatherings, $visible),
             'options' => [
                 'genders' => config('nachal.genders'),
                 'relatives' => config('nachal.relatives'),
                 'roles' => config('nachal.roles'),
                 'phone_country_code' => (string) config('nachal.phone_country_code'),
-                'gathering_titles' => config('nachal.gathering_titles'),
                 'missing_after_weeks' => config('nachal.missing_after_weeks'),
                 'missed_text' => config('nachal.missed_text'),
                 'archive_reasons' => config('nachal.archive_reasons'),
                 'note_reasons' => config('nachal.note_reasons'),
+                // Whether the member form asks for the year of birth (an administrator's choice).
+                'birth_year' => Setting::asksBirthYear(),
             ],
         ]);
     }

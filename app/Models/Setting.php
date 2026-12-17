@@ -30,6 +30,15 @@ class Setting extends Model
         static::updateOrCreate(['key' => $key], ['value' => $value]);
     }
 
+    /**
+     * Whether the member form asks for the year of birth. On to start with. With it off, the
+     * form asks only the day and month; years already saved are kept.
+     */
+    public static function asksBirthYear(): bool
+    {
+        return (bool) static::read('birth_year', ['ask' => true])['ask'];
+    }
+
     /** Birthday texts: off until an administrator switches them on. */
     public static function birthdayTexts(): array
     {

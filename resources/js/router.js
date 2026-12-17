@@ -9,7 +9,11 @@ import Archived from './pages/Archived.vue';
 import Ministries from './pages/Ministries.vue';
 import Titles from './pages/Titles.vue';
 import Areas from './pages/Areas.vue';
+import Services from './pages/Services.vue';
+import ServiceShow from './pages/ServiceShow.vue';
+import Settings from './pages/Settings.vue';
 import Account from './pages/Account.vue';
+import ThisPhone from './pages/ThisPhone.vue';
 import Password from './pages/Password.vue';
 import Workers from './pages/Workers.vue';
 import Attendance from './pages/Attendance.vue';
@@ -33,13 +37,19 @@ const routes = [
     { path: '/attendance/:id', component: GatheringShow, props: true, meta: { tab: 'attendance' } },
     { path: '/ministries', component: Ministries, meta: { tab: 'ministries' } },
     { path: '/titles', component: Titles, meta: { tab: 'ministries' } },
-    { path: '/areas', component: Areas, meta: { tab: 'account' } },
-    { path: '/account', component: Account, meta: { tab: 'account' } },
-    { path: '/password', component: Password },
-    { path: '/workers', component: Workers, meta: { can: 'manage' } },
-    { path: '/messages', component: Messages, meta: { can: 'send_messages', tab: 'account' } },
+    { path: '/areas', component: Areas, meta: { tab: 'settings' } },
+    { path: '/services', component: Services, meta: { can: 'manage', tab: 'attendance' } },
+    { path: '/services/:id', component: ServiceShow, props: true, meta: { can: 'manage', tab: 'attendance' } },
+    { path: '/settings', component: Settings, meta: { tab: 'settings' } },
+    { path: '/settings/account', component: Account, meta: { tab: 'settings' } },
+    { path: '/settings/phone', component: ThisPhone, meta: { tab: 'settings' } },
+    // The old address, from before Account became part of Settings.
+    { path: '/account', redirect: '/settings' },
+    { path: '/password', component: Password, meta: { tab: 'settings' } },
+    { path: '/workers', component: Workers, meta: { can: 'manage', tab: 'settings' } },
+    { path: '/messages', component: Messages, meta: { can: 'send_messages', tab: 'settings' } },
     { path: '/messages/new', component: MessageNew, meta: { can: 'send_messages' } },
-    { path: '/messages/:id', component: MessageShow, props: true, meta: { can: 'send_messages', tab: 'account' } },
+    { path: '/messages/:id', component: MessageShow, props: true, meta: { can: 'send_messages', tab: 'settings' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
 

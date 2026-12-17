@@ -1,13 +1,12 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import Icon from '../components/Icon.vue';
+import TopBar from '../components/TopBar.vue';
 import Logo from '../components/Logo.vue';
 import { auth, changePassword, logout } from '../auth';
 import { errorMessage, isNetworkError } from '../api';
 import { requestSync } from '../sync';
 import { toast } from '../toast';
-import { goBack } from '../util';
 
 /*
   Two uses: a new worker who signed in with a one-time code chooses their
@@ -41,7 +40,7 @@ async function submit() {
             router.replace('/');
             toast(`Welcome, ${auth.user.name.split(' ')[0]}. The directory is downloading to this phone.`);
         } else {
-            router.replace('/account');
+            router.replace('/settings/account');
             toast('Password changed. Other phones signed in as you have been signed out.');
         }
     } catch (e) {
@@ -74,12 +73,7 @@ async function notMe() {
             </p>
         </template>
         <template v-else>
-            <div class="-ml-3 flex min-h-12 items-center">
-                <button type="button" class="btn-icon" @click="goBack(router, '/account')">
-                    <Icon name="back" class="size-6" />
-                    <span class="sr-only">Back</span>
-                </button>
-            </div>
+            <TopBar fallback="/settings/account" />
             <h1 class="mt-2 text-title font-bold tracking-tight">Change password</h1>
             <p class="mt-2 text-ink-soft">Other phones signed in as you will be signed out.</p>
         </template>

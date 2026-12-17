@@ -156,6 +156,16 @@
         padding: calc(env(safe-area-inset-top) + 0.75rem) 1.25rem calc(7.5rem + env(safe-area-inset-bottom));
     }
 
+    /* The pinned bar with Back at the top of a page (TopBar.vue). It covers the page's top
+       padding, so the page scrolls away under it; anything else pinned sits just below it. */
+    .top-bar {
+        margin-top: calc(-1 * (env(safe-area-inset-top) + 0.75rem));
+        padding-top: calc(env(safe-area-inset-top) + 0.75rem);
+    }
+    .below-top-bar {
+        top: calc(env(safe-area-inset-top) + 3.75rem);
+    }
+
     /* Pebbles: each person's photo gets one of four stone outlines. */
     .pebble-0 { border-radius: 41% 59% 46% 54% / 59% 43% 57% 41%; }
     .pebble-1 { border-radius: 57% 43% 59% 41% / 43% 57% 43% 57%; }

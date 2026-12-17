@@ -1,7 +1,113 @@
-# What's new in Nachal
+# 
+    What's new in Nachal
 
 Each update to the app, explained in plain words: what changed, why, and what it means for the people using it.
 The newest is at the top. The technical details live in the [README](../README.md).
+
+---
+
+## 17 December 2026: Settings like WhatsApp, a pinned top bar, birthdays without the year, new areas from the form, and who marks each service
+
+### Settings, laid out like WhatsApp
+
+**What changed.** The Account tab was one long page with everything on it. It's now called **Settings**, with a cog,
+and it works like the settings in WhatsApp. Your name and number are at the top. Under them is one row for each
+thing, with a short line saying how it's set: **Account** (your password and what you can do), the church's
+settings (Workers, Services and churches, Text messages, Ministries, Titles, Areas, Date of birth, Backups), then
+**Sync and offline copy**, **Appearance**, and **Sign out** at the end. Tap a row to open it. A single choice, like
+light or dark, opens a small panel instead of a whole page.
+
+**A real-life example.** Grace wants dark mode. She taps Settings, then Appearance, then Dark. Before, she had to
+scroll past her account and the church settings to find it.
+
+### Back and Edit stay at the top
+
+**What changed.** On a long page, the Back button and buttons like Edit scrolled away, so you had to go all the way
+back up to use them. Now the bar at the top of every page stays pinned, and the page slides under it.
+
+**A real-life example.** Pastor scrolls down Abena's page to read her follow-up notes, then wants to change her
+phone number. **Edit** is still right there at the top.
+
+### Birthdays with or without the year
+
+**What changed.** The date of birth used the phone's calendar, which needs a year. Many people know their birthday
+but not the year they were born. The form now has a **Day** list, a **Month** list and a **Year** box. The year can be
+left empty.
+
+An administrator can also choose to ask for the **day and month only**, under **Settings, then Date of birth**. The Year box then disappears for everyone who adds members. Years already saved are kept,
+and still show for those people.
+
+Without a year, everything about birthdays still works: Home shows "Birthday on Friday 25 December" instead of
+"Turns 40", the birthday texts still go out, and the members list can still be grouped by birthday month. Only the
+age is left out, since it can't be worked out.
+
+**A real-life example.** Maame Akua knows she was born on 25 December, but not the year. Grace picks 25 and
+December, leaves the year empty, and saves. On Christmas morning Maame Akua gets her birthday text, and Home shows
+her birthday that week.
+
+### Adding a new area without leaving the form
+
+**What changed.** Before, when you were adding someone and their area wasn't in the list, you had to leave the
+form, add the area on the Areas page, then come back and start again. Workers without the areas switch couldn't add
+it at all. Now you type the area in the area box, and if it isn't there, tap **Add "…" as a new area**. It's added to
+the list when you save the person. Any worker who adds people can do it, and it works without internet too.
+
+If what you type is close to an area already in the list, the app asks "Did you mean" first, so Adenta doesn't end up
+in the list twice as "Adenta" and "Adentan".
+
+**A real-life example.** Grace is adding Adwoa after service. Adwoa lives in Oyarifa, which nobody has added yet.
+Grace taps Area, types "Oyarifa", taps **Add "Oyarifa" as a new area**, and carries on with the form. When she saves,
+Oyarifa joins the list, and the next person from Oyarifa can simply pick it.
+
+### Each worker marks only the lists they are assigned to
+
+**What changed.** Until now every worker could mark any list, and every list showed the whole church. Now an
+administrator sets up the church's services and churches under **Settings, then Services and churches** (or the new
+card on the Attendance page). For each one they choose:
+
+- **who is on its list**: only the people put in it, or everyone in the church (for a service anyone may come to,
+  like the Midweek service);
+- **the people in it**: one by one, or a whole ministry at once. Anyone who joins that ministry later is on the list
+  too. One person can be in more than one;
+- **who marks it**: the workers (or ministry leaders) assigned to mark it. They don't have to be ushers.
+
+A church can have **parts**, each with its own list: Saved Church has J, K and I church. Someone assigned to Saved
+Church marks all three. Someone assigned to K church marks only K church.
+
+When a worker taps **Take attendance**, they see only the lists they are assigned to, and each list shows only its own
+people. Someone who usually goes elsewhere can still be found by name and marked. They then show under "Also here"
+and count as present.
+
+**A real-life example.** Sister Esi is assigned to mark First service. On Sunday she taps Take attendance and sees only First
+service, with its own people. Kwame, who usually comes to Second service, turns up. Esi types "Kwame", taps his name,
+and he's marked. Brother Kofi is assigned to mark K church: his phone shows Saved Church with only K church inside, listing
+just K church's children.
+
+**What to do before Sunday.** The old "Take attendance" switch for workers is gone, so **no worker can mark anything
+until an administrator sets up the services and chooses who marks each one**. Administrators can still mark every list.
+Lists already taken stay as they are and still count. Ministry leaders still mark their own ministry's meetings with
+their switch. At a service, they mark their own members only if they're assigned to mark it.
+
+### Several phones on one list no longer undo each other
+
+**Visitors add up.** Each phone now keeps its own visitor count, and the list shows the total. Before, the last phone
+to send its count won. If the left door counted 5 and the right door 3, the list said 3. Now it says 8.
+
+**A mistaken tap can't remove someone else's mark.** Esi marks Abena. Before Kofi's phone has heard about it, he taps
+Abena by mistake and taps again to undo. Before this update, that removed Esi's mark too. Now it removes only Kofi's,
+and Abena stays marked.
+
+**Who marked whom.** Each tick says who made it and when, for example "Marked by Esi at 9:14am".
+
+### Fairer attendance counts
+
+**A member's page counts days, not lists.** With two services every Sunday, someone who came every Sunday used to
+show "at 4 of the last 8 services". It now says "came on 4 of the last 4 service days". The page also shows which
+services and churches the person is in. Workers who may add and edit members can choose these on the member form.
+
+**"Not seen lately" goes by each person's own services.** A child in K church is missed when K church meets without
+them, not when only First service met. Lists that everyone is on (an open service, a one-off event, or lists taken
+before this update) count for everyone, as before.
 
 ---
 
@@ -48,7 +154,7 @@ yesterday at 2:00 am and shows the message to pass on. Whoever looks after the s
 night's backup works, and the card goes away by itself.
 
 **One thing to check on the server.** The backup runs on the same timer as the birthday texts: step 12 of the setup
-guide, a line under Cron Jobs in cPanel. If that line is missing, no backup is ever made, and after a day and a half
+guide, a line under  Jobs in cPanel. If that line is missing, no backup is ever made, and after a day and a half
 the app says so.
 
 **Keep a copy away from the server too.** The copies are kept on the server, so they'd be lost along with it. Now
@@ -104,11 +210,11 @@ puts the person in the matching area, or adds a new area for that place.
 
 **Who can do what with areas:**
 
-| What | Who can do it |
-| --- | --- |
-| Choose someone's area | Anyone allowed to add or change members (a ministry leader only for their own members) |
-| Add, rename and merge areas | Administrators, and workers with the switch **Manage ministries, titles and areas** |
-| Delete an area | Administrators only. The people in it stay in the directory, with no area. |
+| What                        | Who can do it                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| Choose someone's area       | Anyone allowed to add or change members (a ministry leader only for their own members)   |
+| Add, rename and merge areas | Administrators, and workers with the switch**Manage ministries, titles and areas** |
+| Delete an area              | Administrators only. The people in it stay in the directory, with no area.               |
 
 The switch that used to be called "Manage ministries and titles" is the same switch with a new name, now
 covering areas too. So a worker who already had it can now also add, rename and merge areas.
@@ -349,12 +455,12 @@ asking the server "is this still the latest?" each time.
 to fetch the sheet. On a day with bad traffic, every song would mean a long wait. Instead, each member keeps a hymn
 book at home and only goes back to the printer when a **new edition** comes out.
 
-| In church | In the app |
-|---|---|
-| The printer in town | The server, in a data centre far away |
-| The traffic on the road | Your internet connection |
+| In church                   | In the app                             |
+| --------------------------- | -------------------------------------- |
+| The printer in town         | The server, in a data centre far away  |
+| The traffic on the road     | Your internet connection               |
 | The hymn book on your shelf | The copy of the app kept on your phone |
-| A new edition | A new release of the app |
+| A new edition               | A new release of the app               |
 
 Until now, some browsers would still "phone the printer" just to ask whether their book was the latest. On a slow
 connection even that quick question takes seconds. Now the cover says *"valid until a new edition comes out"*, so
@@ -371,7 +477,7 @@ the phone first, so you never have to wait for the upload.
 
 ## 15 December 2026: Nachal is live
 
-The app now runs at **https://nachal.rmgroupstrategies.com**, on the same hosting account as the church website. The
+The app now runs at **[https://nachal.rmgroupstrategies.com](https://nachal.rmgroupstrategies.com)**, on the same hosting account as the church website. The
 website in `public_html` was not touched.
 
 **How an update reaches the live site**, in three steps:

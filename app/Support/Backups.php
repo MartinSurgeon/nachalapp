@@ -20,7 +20,7 @@ use Throwable;
  * The copies go in storage/app/backups, or the folder NACHAL_BACKUP_PATH names. A copy is kept only once it's
  * complete, and old copies are deleted only after a new one has worked, so a backup that fails never removes
  * the good ones. What happened last is noted in status.json in the same folder: administrators see it on the
- * Account page, and on Home when something is wrong.
+ * Settings page (Backups), and on Home when something is wrong.
  */
 final class Backups
 {
@@ -35,7 +35,7 @@ final class Backups
 
     /**
      * Makes the copies and says in one sentence what was saved. When something fails, it notes why for the
-     * Account page, and throws BackupFailed with the same words.
+     * Settings page, and throws BackupFailed with the same words.
      */
     public static function run(): string
     {

@@ -10,9 +10,9 @@ const FIELDS = ['title_id', 'first_name', 'last_name', 'gender', 'date_of_birth'
  * Works the same online and offline; returns the member's id.
  *
  * @param {object} input   the form fields (with id when editing), ministry_ids and relatives
- * @param {object} changes { photo: Blob|null, removePhoto: boolean, relativesChanged: boolean }
+ * @param {object} changes { photo: Blob|null, removePhoto: boolean, relativesChanged: boolean, servicesChanged: boolean }
  */
-export async function saveMember(input, { photo = null, removePhoto = false, relativesChanged = false } = {}) {
+export async function saveMember(input, { photo = null, removePhoto = false, relativesChanged = false, servicesChanged = false } = {}) {
     const id = input.id || uuid();
     const now = new Date().toISOString();
     const kinds = (await getMeta('options'))?.relatives ?? DEFAULT_RELATIVES;
@@ -27,11 +27,12 @@ export async function saveMember(input, { photo = null, removePhoto = false, rel
         const value = typeof input[key] === 'string' ? input[key].trim() : input[key];
         data[key] = value === '' || value === undefined ? null : value;
     }
-    // A record from before areas, saved without choosing one: send the place as it was typed,
-    // so the server puts them in that area instead of clearing it.
-    if (data.area_id === null && input.legacy_location) {
+    // A place not in the list of areas yet (or a record from before areas): send the name as
+    // typed. The server puts them in the area with that name, adding it if there's none.
+    const newArea = data.area_id === null ? (input.new_area ?? '').trim() : '';
+    if (newArea) {
         delete data.area_id;
-        data.location = input.legacy_location;
+        data.location = newArea;
     }
 
     await db.transaction('rw', db.members, db.outbox, db.photos, async () => {
@@ -51,6 +52,10 @@ export async function saveMember(input, { photo = null, removePhoto = false, rel
             remove = !hasPhoto && earlier.some((op) => op.remove_photo);
         }
         const sendRelatives = relativesChanged || earlier.some((op) => op.relatives_changed);
+        // Services go only when changed on this phone, here or in an earlier unsent edit.
+        const earlierServices = earlier.filter((op) => op.services_changed).at(-1);
+        if (servicesChanged) data.service_ids = [...(input.service_ids ?? [])].map(Number).sort((a, b) => a - b);
+        else if (earlierServices) data.service_ids = earlierServices.data.service_ids ?? [];
         await db.outbox.bulkDelete(earlier.map((op) => op.seq));
 
         if (photo) {
@@ -66,10 +71,11 @@ export async function saveMember(input, { photo = null, removePhoto = false, rel
             has_photo: hasPhoto,
             remove_photo: remove,
             relatives_changed: sendRelatives,
+            services_changed: servicesChanged || Boolean(earlierServices),
             queued_at: now,
         });
 
-        await db.members.put({
+        const record = {
             ...(existing ?? {}),
             ...data,
             id,
@@ -78,7 +84,10 @@ export async function saveMember(input, { photo = null, removePhoto = false, rel
             updated_at: now,
             deleted_at: null,
             _pending: true,
-        });
+        };
+        // Until the server answers, the typed place is what this phone shows for them.
+        if (newArea) delete record.area_id;
+        await db.members.put(record);
 
         // Show the link on the other person too, straight away. The server does the
         // same when the change uploads, and sends their updated record back.

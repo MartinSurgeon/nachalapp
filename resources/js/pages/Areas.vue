@@ -172,7 +172,7 @@ function whoStays(area) {
 
 <template>
     <main class="page">
-        <TopBar fallback="/account" />
+        <TopBar fallback="/settings" />
         <h1 class="mt-2 text-title font-bold tracking-tight">Areas</h1>
         <p class="mt-2 text-ink-soft">Where members live. Give each person an area, so you can group them and text everyone in one area.</p>
 

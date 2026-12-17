@@ -33,7 +33,8 @@ class WorkerPermissionsTest extends TestCase
 
         $this->actingAs($admin)->postJson('/api/workers', ['name' => 'Grace', 'phone' => '0241110001', 'role' => 'worker'])
             ->assertCreated()
-            ->assertJsonPath('worker.permissions', ['take_attendance']);
+            // Which lists a worker marks comes from the services they usher at, not a switch.
+            ->assertJsonPath('worker.permissions', []);
 
         $this->actingAs($admin)->postJson('/api/workers', [
             'name' => 'Yaw', 'phone' => '0241110002', 'role' => 'worker',
@@ -48,20 +49,19 @@ class WorkerPermissionsTest extends TestCase
     {
         $this->actingAs($this->admin())->getJson('/api/workers')
             ->assertOk()
-            ->assertJsonPath('permissions.0.key', 'take_attendance')
-            ->assertJsonPath('permissions.1.key', 'edit_members')
-            ->assertJsonPath('permissions.1.label', 'Add and edit members')
-            ->assertJsonPath('permissions.2.key', 'send_messages');
+            ->assertJsonPath('permissions.0.key', 'edit_members')
+            ->assertJsonPath('permissions.0.label', 'Add and edit members')
+            ->assertJsonPath('permissions.1.key', 'send_messages');
     }
 
     public function test_an_admin_switches_a_workers_permissions_on_and_off(): void
     {
         $admin = $this->admin();
-        $worker = $this->worker(['take_attendance']);
+        $worker = $this->worker(['send_messages']);
 
-        $this->actingAs($admin)->putJson("/api/workers/{$worker->id}", ['permissions' => ['take_attendance', 'edit_members']])
+        $this->actingAs($admin)->putJson("/api/workers/{$worker->id}", ['permissions' => ['send_messages', 'edit_members']])
             ->assertOk()
-            ->assertJsonPath('worker.permissions', ['take_attendance', 'edit_members']);
+            ->assertJsonPath('worker.permissions', ['edit_members', 'send_messages']);
 
         $this->actingAs($admin)->putJson("/api/workers/{$worker->id}", ['permissions' => []])
             ->assertOk()
@@ -104,7 +104,7 @@ class WorkerPermissionsTest extends TestCase
 
         $this->actingAs($worker)->postJson('/api/gatherings/'.Str::uuid(), ['details_sent' => true, 'title' => 'Sunday service', 'held_on' => now()->toDateString()])
             ->assertForbidden()
-            ->assertJsonPath('message', "You haven't been allowed to take attendance. Ask an administrator.");
+            ->assertJsonPath('message', 'Only administrators mark this list. Workers mark the services and churches they are assigned to.');
     }
 
     public function test_admins_can_do_everything_whatever_is_stored(): void
@@ -112,7 +112,7 @@ class WorkerPermissionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin', 'permissions' => []]);
 
         $this->actingAs($admin)->getJson('/api/me')
-            ->assertJsonPath('user.can', ['manage' => true, 'take_attendance' => true, 'edit_members' => true, 'send_messages' => true, 'manage_ministries' => true, 'archive_members' => true, 'add_members' => true]);
+            ->assertJsonPath('user.can', ['manage' => true, 'edit_members' => true, 'send_messages' => true, 'manage_ministries' => true, 'archive_members' => true, 'take_attendance' => true, 'add_members' => true]);
         $this->actingAs($admin)->postJson('/api/gatherings/'.Str::uuid(), ['details_sent' => true, 'title' => 'Sunday service', 'held_on' => now()->toDateString()])
             ->assertCreated();
     }
@@ -135,12 +135,12 @@ class WorkerPermissionsTest extends TestCase
     public function test_a_demoted_admin_keeps_only_the_worker_permissions_chosen(): void
     {
         $admin = $this->admin();
-        $other = User::factory()->create(['role' => 'admin', 'permissions' => ['take_attendance']]);
+        $other = User::factory()->create(['role' => 'admin', 'permissions' => ['send_messages']]);
 
-        $this->actingAs($admin)->putJson("/api/workers/{$other->id}", ['role' => 'worker'])
+        $this->actingAs($admin)->putJson("/api/workers/{$other->id}", ['role' => 'worker', 'permissions' => ['send_messages']])
             ->assertOk()
             ->assertJsonPath('worker.role', 'worker')
-            ->assertJsonPath('worker.permissions', ['take_attendance']);
+            ->assertJsonPath('worker.permissions', ['send_messages']);
         $this->assertFalse($other->fresh()->hasPermission('edit_members'));
     }
 }

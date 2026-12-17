@@ -21,10 +21,11 @@ import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
 import { contactLinks, displayPhone } from '../phone';
 import { personSummary } from '../attendance-report';
+import { servicesOf } from '../services';
 import { pendingPhotoUrl } from '../photos';
 import { titleColour, titleOf } from '../title-store';
 import { placeOf } from '../area-store';
-import { addDays, ageOn, dayAndDate, daysAgo, formatDate, fullName, localYmd, todayYmd } from '../util';
+import { addDays, ageOn, dayAndDate, daysAgo, formatBirth, formatDate, fullName, localYmd, todayYmd } from '../util';
 
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
@@ -42,6 +43,10 @@ const memberMinistries = computed(() =>
     (ministries.value ?? []).filter((g) => member.value?.ministry_ids?.includes(g.id)),
 );
 
+// The services and churches they're on the list of (open ones, which list everyone, left out).
+const allServices = useLiveQuery(() => db.services.toArray());
+const memberServices = computed(() => (member.value && allServices.value ? servicesOf(member.value, allServices.value) : []));
+
 // Family in the church, closest first: spouse, parents, children, siblings, then others.
 const family = useLiveQuery(
     async () => {
@@ -53,14 +58,15 @@ const family = useLiveQuery(
     () => props.id,
 );
 
-// How they've been coming: last date seen, and services in the last 4 weeks.
+// How they've been coming: last date seen, and days of their own services in the last 4 weeks.
 const attendance = useLiveQuery(
     async () => {
         const today = todayYmd();
         const recent = await db.gatherings.where('held_on').above(addDays(today, -28)).toArray();
         const theirs = await db.gatherings.where('present_ids').equals(props.id).toArray();
         const all = [...new Map([...recent, ...theirs].map((g) => [g.id, g])).values()];
-        return personSummary(props.id, all, today);
+        const [self, services] = await Promise.all([db.members.get(props.id), db.services.toArray()]);
+        return personSummary(props.id, all, today, self ?? null, services);
     },
     () => props.id,
 );
@@ -92,7 +98,10 @@ const history = computed(() => {
 
 const birthday = computed(() => {
     const dob = member.value?.date_of_birth;
-    return dob ? `${formatDate(dob)}, age ${ageOn(dob)}` : null;
+    if (!dob) return null;
+    // Without the year, there's no age to show.
+    const age = ageOn(dob);
+    return age === null ? formatBirth(dob) : `${formatBirth(dob)}, age ${age}`;
 });
 
 // One tap to call, WhatsApp or text them. The links open the phone's own apps.
@@ -295,7 +304,7 @@ async function remove() {
                             Last came {{ dayAndDate(attendance.lastSeen.held_on) }}
                         </RouterLink>
                         <span class="block text-meta text-ink-soft">
-                            {{ daysAgo(attendance.lastSeen.held_on) }}<template v-if="attendance.of">, at {{ attendance.came }} of the last {{ attendance.of }} services</template>
+                            {{ daysAgo(attendance.lastSeen.held_on) }}<template v-if="attendance.of">, came on {{ attendance.came }} of the last {{ attendance.of }} service days</template>
                         </span>
                     </dd>
                     <dd v-else class="text-ink-soft">No attendance recorded yet</dd>
@@ -313,6 +322,15 @@ async function remove() {
                             >
                                 {{ g.name }}
                             </RouterLink>
+                        </span>
+                    </dd>
+                </div>
+                <div v-if="allServices?.length" class="fact">
+                    <dt>Services and churches</dt>
+                    <dd>
+                        <span v-if="!memberServices.length" class="text-ink-soft">Not put in one yet</span>
+                        <span v-else class="flex flex-wrap gap-2">
+                            <span v-for="s in memberServices" :key="s.id" class="chip">{{ s.label }}</span>
                         </span>
                     </dd>
                 </div>

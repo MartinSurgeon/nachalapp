@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Member;
 use App\Models\MemberNote;
 use App\Models\Ministry;
+use App\Models\Service;
 use App\Models\Title;
 use App\Models\User;
 use App\Support\Areas;
@@ -45,7 +46,25 @@ class MemberController extends Controller
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
             'gender' => ['required', Rule::in(array_keys(config('nachal.genders')))],
-            'date_of_birth' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after:1900-01-01'],
+            // A full date, or "--12-25" when only the day and month are known.
+            'date_of_birth' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) {
+                if (preg_match('/^--(\d{2})-(\d{2})$/', $value, $m)) {
+                    // 29 February is a real birthday; 2000 was a leap year.
+                    if (! checkdate((int) $m[1], (int) $m[2], 2000)) {
+                        $fail("That isn't a real day of the year.");
+                    }
+
+                    return;
+                }
+                $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+                if (! $date || $date->format('Y-m-d') !== $value) {
+                    $fail("That isn't a real date.");
+                } elseif ($value > now()->toDateString()) {
+                    $fail('The date of birth cannot be in the future.');
+                } elseif ($value <= '1900-01-01') {
+                    $fail('Check the year of birth.');
+                }
+            }],
             'area_id' => ['nullable', 'integer'],
             'directions' => ['nullable', 'string', 'max:300'],
             'digital_address' => ['nullable', 'string', 'max:20'],
@@ -55,6 +74,10 @@ class MemberController extends Controller
             'email' => ['nullable', 'email', 'max:120'],
             'ministry_ids' => ['nullable', 'array'],
             'ministry_ids.*' => ['integer'],
+            // Sent only when changed on the phone, so an edit elsewhere can't undo them.
+            'services_sent' => ['nullable', 'boolean'],
+            'service_ids' => ['nullable', 'array'],
+            'service_ids.*' => ['integer'],
             'relatives_sent' => ['nullable', 'boolean'],
             'relatives' => ['nullable', 'array', 'max:50'],
             'relatives.*.member_id' => ['required', 'uuid'],
@@ -62,7 +85,6 @@ class MemberController extends Controller
             'photo' => ['nullable', 'image', 'max:12288'],
             'remove_photo' => ['nullable', 'boolean'],
         ], [
-            'date_of_birth.before_or_equal' => 'The date of birth cannot be in the future.',
             'photo.max' => 'That photo is larger than 12 MB. Choose a smaller one.',
             'email.email' => 'That doesn\'t look like an email address.',
             'directions.max' => 'Keep the directions to 300 characters or fewer.',
@@ -110,10 +132,10 @@ class MemberController extends Controller
                 'first_name' => trim($data['first_name']),
                 'last_name' => trim($data['last_name']),
                 'gender' => $data['gender'],
-                'date_of_birth' => $data['date_of_birth'] ?? null,
                 'phone' => $phone,
                 'email' => filled($data['email'] ?? null) ? strtolower(trim($data['email'])) : null,
             ]);
+            $member->setBirthDate($data['date_of_birth'] ?? null);
 
             if ($request->hasFile('photo')) {
                 $old = $member->photo_path;
@@ -161,6 +183,14 @@ class MemberController extends Controller
             $member->save();
 
             $member->ministries()->sync($ministryIds);
+
+            // The services and churches they go to. Ones deleted while the phone was offline, and
+            // churches with parts (each part has its own list), are left off.
+            if ($request->boolean('services_sent')) {
+                $member->services()->sync(
+                    Service::whereIn('id', $data['service_ids'] ?? [])->whereDoesntHave('parts')->pluck('id')->all(),
+                );
+            }
 
             // Family links, kept in step on both sides. Only sent when they were changed, so an
             // edit of someone's address on one phone can't undo a link made on another.

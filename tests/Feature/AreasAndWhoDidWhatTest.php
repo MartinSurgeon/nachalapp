@@ -126,6 +126,28 @@ class AreasAndWhoDidWhatTest extends TestCase
         $this->assertSame(2, Area::count());
     }
 
+    public function test_any_worker_adding_someone_can_add_a_new_area_with_them(): void
+    {
+        // Grace may add members but not manage areas. Her phone sends the place as she typed it.
+        $grace = $this->worker(['edit_members']);
+        Area::create(['name' => 'Adenta']);
+
+        $first = (string) Str::uuid();
+        $this->actingAs($grace)->postJson("/api/members/{$first}", $this->person(['location' => ' Oyarifa ']))
+            ->assertCreated()
+            ->assertJsonPath('member.location', 'Oyarifa');
+        $oyarifa = Area::where('name', 'Oyarifa')->first();
+        $this->assertNotNull($oyarifa);
+        $this->assertSame($oyarifa->id, Member::find($first)->area_id);
+
+        // A second person typed in Oyarifa another way, from another phone, joins the same area.
+        $second = (string) Str::uuid();
+        $this->actingAs($grace)->postJson("/api/members/{$second}", $this->person(['first_name' => 'Kojo', 'location' => 'oyarifa']))
+            ->assertCreated();
+        $this->assertSame($oyarifa->id, Member::find($second)->area_id);
+        $this->assertSame(2, Area::count());
+    }
+
     public function test_adding_and_renaming_areas_needs_the_switch(): void
     {
         $this->actingAs($this->worker())->postJson('/api/areas', ['name' => 'Adenta'])->assertForbidden();

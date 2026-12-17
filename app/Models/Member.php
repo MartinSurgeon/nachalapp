@@ -24,6 +24,16 @@ class Member extends Model
         'email',
     ];
 
+    protected static function booted(): void
+    {
+        // Wherever a full date of birth is written, its day and month go in birthday too.
+        static::saving(function (Member $member) {
+            if ($member->date_of_birth && $member->isDirty('date_of_birth')) {
+                $member->birthday = $member->date_of_birth->format('m-d');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -31,6 +41,34 @@ class Member extends Model
             'archived_at' => 'datetime',
             'edited_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Their date of birth as phones read it: "1988-12-25", or "--12-25" when only the day and
+     * month are known (the way ISO 8601 writes a date without a year). Null when not added.
+     */
+    public function birthDate(): ?string
+    {
+        if ($this->date_of_birth) {
+            return $this->date_of_birth->format('Y-m-d');
+        }
+
+        return $this->birthday ? '--'.$this->birthday : null;
+    }
+
+    /** Set from "1988-12-25", "--12-25" or nothing. The day and month go in birthday either way. */
+    public function setBirthDate(?string $value): void
+    {
+        if (blank($value)) {
+            $this->date_of_birth = null;
+            $this->birthday = null;
+        } elseif (str_starts_with($value, '--')) {
+            $this->date_of_birth = null;
+            $this->birthday = substr($value, 2, 5);
+        } else {
+            $this->date_of_birth = $value;
+            $this->birthday = substr($value, 5, 5);
+        }
     }
 
     /** Taken off the lists (stopped coming, moved away, passed away…), but kept. */
@@ -92,6 +130,12 @@ class Member extends Model
         return $this->belongsToMany(Ministry::class);
     }
 
+    /** The services and churches they were put in one by one (not through a ministry). */
+    public function services(): BelongsToMany
+    {
+        return $this->belongsToMany(Service::class);
+    }
+
     public function photoUrl(): ?string
     {
         if (! $this->photo_path) {
@@ -113,9 +157,10 @@ class Member extends Model
      * @param  list<int>|null  $ministryIds
      * @param  list<array{member_id: string, kind: string}>|null  $relatives
      */
-    public function toSyncArray(?array $ministryIds = null, ?array $relatives = null, ?User $viewer = null): array
+    public function toSyncArray(?array $ministryIds = null, ?array $relatives = null, ?User $viewer = null, ?array $serviceIds = null): array
     {
         $ministryIds ??= $this->ministries()->pluck('ministries.id')->map(fn ($id) => (int) $id)->all();
+        $serviceIds ??= $this->services()->pluck('services.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $relatives ??= Relatives::forMembers(collect([$this->id]))->get($this->id, []);
 
         if ($viewer && ! $viewer->seesEveryone()) {
@@ -130,7 +175,7 @@ class Member extends Model
             'first_name' => $this->first_name,
             'last_name' => $this->last_name,
             'gender' => $this->gender,
-            'date_of_birth' => $this->date_of_birth?->format('Y-m-d'),
+            'date_of_birth' => $this->birthDate(),
             'area_id' => $this->area_id,
             'directions' => $this->directions,
             'digital_address' => $this->digital_address,
@@ -139,6 +184,7 @@ class Member extends Model
             'phone' => $this->phone,
             'email' => $this->email,
             'ministry_ids' => $ministryIds,
+            'service_ids' => $serviceIds,
             'relatives' => $relatives,
             'photo_url' => $this->photoUrl(),
             'archived_at' => $this->archived_at?->toIso8601String(),

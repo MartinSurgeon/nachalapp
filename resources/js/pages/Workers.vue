@@ -1,16 +1,16 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import Sheet from '../components/Sheet.vue';
-import SyncBadge from '../components/SyncBadge.vue';
+import TopBar from '../components/TopBar.vue';
 import { auth } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { errorMessage, isNetworkError } from '../api';
 import { addWorker, listWorkers, newCode, removeWorker, updateWorker } from '../workers';
 import { toast } from '../toast';
-import { formatDate, goBack, localYmd } from '../util';
+import { ushersAt } from '../services';
+import { formatDate, localYmd } from '../util';
 
 /*
   Administrators decide who can sign in. Adding a worker gives a one-time code
@@ -19,13 +19,14 @@ import { formatDate, goBack, localYmd } from '../util';
   A ministry leader signs in the same way but sees only the members of the ministries
   they lead, with their own switches.
 */
-const router = useRouter();
 
 const workers = ref(null);
 const permissionOptions = ref([]);
 const leaderOptions = ref([]);
 const loadError = ref('');
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
+// Which lists each one marks is set on the services and churches, not with a switch.
+const services = useLiveQuery(() => db.services.toArray());
 
 // The switches that apply to a role.
 const optionsFor = (role) => (role === 'leader' ? leaderOptions.value : role === 'worker' ? permissionOptions.value : []);
@@ -75,14 +76,13 @@ function joinList(items) {
 // For the list: what each worker can do besides looking people up.
 const DOES = {
     worker: {
-        take_attendance: 'takes attendance',
         edit_members: 'adds and edits members',
         send_messages: 'sends texts',
         manage_ministries: 'manages ministries, titles and areas',
         archive_members: 'archives members',
     },
     leader: {
-        take_attendance: 'takes attendance',
+        take_attendance: 'takes attendance at their meetings',
         edit_members: "changes their members' details",
         add_members: 'adds new people',
         send_messages: 'texts their members',
@@ -92,7 +92,11 @@ const DOES = {
 function abilities(worker) {
     const words = DOES[worker.role] ?? {};
     const list = (worker.permissions ?? []).map((key) => words[key]).filter(Boolean);
-    return list.length ? `Also ${joinList(list)}` : 'Looks people up only';
+    // "Marks First service. Also sends texts", "Also sends texts", or "Looks people up only".
+    const at = ushersAt(worker.id, services.value ?? []);
+    const marks = at.length ? `Marks ${joinList(at)}` : '';
+    const also = list.length ? `Also ${joinList(list)}` : '';
+    return [marks, also].filter(Boolean).join('. ') || 'Looks people up only';
 }
 
 const defaultPermissions = (role = 'worker') => optionsFor(role).filter((p) => p.default).map((p) => p.key);
@@ -319,13 +323,7 @@ function addedLine(worker) {
 
 <template>
     <main class="page">
-        <div class="-ml-3 flex min-h-12 items-center justify-between">
-            <button type="button" class="btn-icon" @click="goBack(router, '/account')">
-                <Icon name="back" class="size-6" />
-                <span class="sr-only">Back</span>
-            </button>
-            <SyncBadge />
-        </div>
+        <TopBar fallback="/settings" />
         <h1 class="mt-2 text-title font-bold tracking-tight">Workers</h1>
         <p class="mt-2 text-ink-soft">Only these phone numbers can sign in to Nachal.</p>
 
@@ -510,7 +508,7 @@ function addedLine(worker) {
                 <p v-if="selected.added_at" class="mt-0.5 text-meta text-ink-soft">{{ addedLine(selected) }}</p>
 
                 <p v-if="isMe(selected)" class="mt-5">
-                    This is you. Change your password from the Account page.
+                    This is you. Change your password in Settings, Account.
                 </p>
 
                 <template v-else-if="choosingLead">
@@ -580,6 +578,18 @@ function addedLine(worker) {
                         </div>
                     </section>
                     <p v-else-if="selected.role === 'admin'" class="mt-5 text-ink-soft">Administrators can do everything.</p>
+
+                    <section v-if="selected.role !== 'admin'" class="mt-5" aria-labelledby="worker-marks-heading">
+                        <h3 id="worker-marks-heading" class="font-bold">Marks attendance at</h3>
+                        <p class="text-ink-soft">
+                            {{ ushersAt(selected.id, services ?? []).length
+                                ? joinList(ushersAt(selected.id, services ?? []))
+                                : `Nothing yet. ${firstName(selected)} sees only the services and churches you assign them to mark.` }}
+                        </p>
+                        <RouterLink to="/services" class="mt-1 inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" @click="selected = null">
+                            Choose in Services and churches
+                        </RouterLink>
+                    </section>
 
                     <div class="mt-6 grid gap-3">
                         <button v-if="selected.role !== 'worker'" type="button" class="btn btn-outline" :disabled="busy" @click="changeRole('worker')">

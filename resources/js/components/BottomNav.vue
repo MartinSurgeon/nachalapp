@@ -9,7 +9,7 @@ const items = [
     { tab: 'members', to: '/members', icon: 'members', label: 'Members' },
     { tab: 'attendance', to: '/attendance', icon: 'attendance', label: 'Attendance' },
     { tab: 'ministries', to: '/ministries', icon: 'ministries', label: 'Ministries' },
-    { tab: 'account', to: '/account', icon: 'account', label: 'Account' },
+    { tab: 'settings', to: '/settings', icon: 'settings', label: 'Settings' },
 ];
 </script>
 
