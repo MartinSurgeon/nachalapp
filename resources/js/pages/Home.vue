@@ -14,17 +14,18 @@ import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
 import { useOptions } from '../options';
 import { syncState } from '../sync';
-import { byName, monthName, parseDate, people, todayYmd, weekday } from '../util';
+import { byName, monthName, parseBirth, people, todayYmd, weekday } from '../util';
 import { placeOf } from '../area-store';
 
 const options = useOptions();
 const members = useLiveQuery(() => activeMembers());
 const ministries = useLiveQuery(() => db.ministries.toArray());
 const gatherings = useLiveQuery(() => db.gatherings.toArray());
+const services = useLiveQuery(() => db.services.toArray());
 
 // The reminder about people who have stopped coming, so it isn't only on the Attendance tab.
 const weeks = computed(() => options.value.missing_after_weeks ?? 3);
-const notSeen = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, todayYmd()));
+const notSeen = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, todayYmd(), services.value ?? []));
 
 const now = new Date();
 const year = now.getFullYear();
@@ -43,12 +44,13 @@ const summary = computed(() => {
 
 const birthdays = computed(() =>
     (members.value ?? [])
-        .map((member) => ({ member, date: parseDate(member.date_of_birth) }))
+        .map((member) => ({ member, date: parseBirth(member.date_of_birth) }))
         .filter(({ date }) => date && date.m === month)
         .map(({ member, date }) => ({
             member,
             day: date.d,
-            turns: year - date.y,
+            // Null when only the day and month are known.
+            turns: date.y ? year - date.y : null,
             isToday: date.d === today,
             past: date.d < today,
         }))
@@ -60,8 +62,8 @@ const upcoming = computed(() => birthdays.value.filter((b) => !b.past));
 const earlier = computed(() => birthdays.value.filter((b) => b.past));
 
 function birthdayText(b) {
-    if (b.isToday) return `Turns ${b.turns} today`;
-    return `Turns ${b.turns} on ${weekday(year, month, b.day)} ${b.day} ${thisMonth}`;
+    const when = b.isToday ? 'today' : `on ${weekday(year, month, b.day)} ${b.day} ${thisMonth}`;
+    return b.turns === null ? `Birthday ${when}` : `Turns ${b.turns} ${when}`;
 }
 
 function ordinal(day) {
@@ -129,7 +131,7 @@ const recent = computed(() =>
                             <RouterLink :to="`/members/${b.member.id}`" class="flex items-center gap-3 py-2">
                                 <MemberPhoto :member="b.member" :size="36" />
                                 <p class="min-w-0 flex-1 truncate"><PersonName :member="b.member" /></p>
-                                <p class="shrink-0 text-meta text-ink-soft">Turned {{ b.turns }} on the {{ b.day }}{{ ordinal(b.day) }}</p>
+                                <p class="shrink-0 text-meta text-ink-soft">{{ b.turns === null ? 'Birthday was' : `Turned ${b.turns}` }} on the {{ b.day }}{{ ordinal(b.day) }}</p>
                             </RouterLink>
                         </li>
                     </ul>

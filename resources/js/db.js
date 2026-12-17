@@ -13,6 +13,8 @@ import Dexie from 'dexie';
   gatherings  attendance lists: one service or meeting on one day, with present_ids
   notes       follow-up notes about members ("Called her: she's been sick")
   areas       areas where members live, such as Adenta
+  services    services and churches whose attendance is taken (First service, K church),
+              with their ministries and ushers; members carry service_ids
 */
 export const db = new Dexie('nachal');
 
@@ -51,6 +53,14 @@ db.version(4)
 db.version(5)
     .stores({
         areas: 'id',
+    })
+    .upgrade((tx) => tx.table('meta').put({ key: 'needs_full_pull', value: true }));
+
+// Services and churches, who marked whom, and each phone's own visitor count.
+// Downloads everything once, for the new fields.
+db.version(6)
+    .stores({
+        services: 'id, parent_id',
     })
     .upgrade((tx) => tx.table('meta').put({ key: 'needs_full_pull', value: true }));
 

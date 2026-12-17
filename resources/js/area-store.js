@@ -56,6 +56,22 @@ function distance(a, b) {
     return d[a.length][b.length];
 }
 
+// Whether two names are so close they may be one place typed two ways. Different numbers mean different places.
+function nearlySame(nameA, nameB) {
+    const a = compact(nameA);
+    const b = compact(nameB);
+    if (!a || !b) return false;
+    if (a.replace(/\D/g, '') !== b.replace(/\D/g, '')) return false;
+    const shorter = Math.min(a.length, b.length);
+    const limit = shorter >= 8 ? 2 : shorter >= 4 ? 1 : 0;
+    return a === b || (limit > 0 && Math.abs(a.length - b.length) <= limit && distance(a, b) <= limit);
+}
+
+/** The areas whose names are close to one being typed: "Adentan" finds Adenta. */
+export function closeAreas(name, list) {
+    return list.filter((area) => nearlySame(name, area.name));
+}
+
 /**
  * Pairs of areas whose names are so close they may be one place typed two ways: "Adenta" and
  * "Adentan", "East-Legon" and "East Legon". Names whose numbers differ ("Community 1" and
@@ -67,14 +83,7 @@ export function lookAlikes(list) {
     const pairs = [];
     for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
-            const a = compact(list[i].name);
-            const b = compact(list[j].name);
-            if (!a || !b) continue;
-            if (a.replace(/\D/g, '') !== b.replace(/\D/g, '')) continue;
-            const shorter = Math.min(a.length, b.length);
-            const limit = shorter >= 8 ? 2 : shorter >= 4 ? 1 : 0;
-            const close = a === b || (limit > 0 && Math.abs(a.length - b.length) <= limit && distance(a, b) <= limit);
-            if (!close) continue;
+            if (!nearlySame(list[i].name, list[j].name)) continue;
             const [first, second] = (list[j].people?.length ?? 0) > (list[i].people?.length ?? 0) ? [list[j], list[i]] : [list[i], list[j]];
             pairs.push([first, second]);
         }

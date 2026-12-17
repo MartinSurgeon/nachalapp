@@ -30,7 +30,7 @@ class SendBirthdayTexts extends Command
     {
         $settings = Setting::birthdayTexts();
         if (! $settings['enabled']) {
-            $this->info('Birthday texts are switched off. An administrator can switch them on under Account > Text messages.');
+            $this->info('Birthday texts are switched off. An administrator can switch them on under Settings > Text messages.');
 
             return self::SUCCESS;
         }
@@ -85,13 +85,8 @@ class SendBirthdayTexts extends Command
             // No birthday texts for anyone archived (for instance, someone who has passed away).
             ->whereNull('archived_at')
             ->whereNotNull('phone')
-            ->whereNotNull('date_of_birth')
-            ->where(function (Builder $q) use ($date, $leapDay) {
-                $q->where(fn (Builder $q) => $q->whereMonth('date_of_birth', $date->month)->whereDay('date_of_birth', $date->day));
-                if ($leapDay) {
-                    $q->orWhere(fn (Builder $q) => $q->whereMonth('date_of_birth', 2)->whereDay('date_of_birth', 29));
-                }
-            })
+            // birthday is the day and month ("12-25"), known with or without the year.
+            ->whereIn('birthday', $leapDay ? [$date->format('m-d'), '02-29'] : [$date->format('m-d')])
             ->orderBy('first_name')
             ->get();
     }

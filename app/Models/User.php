@@ -70,13 +70,19 @@ class User extends Authenticatable
         return ! $this->isLeader();
     }
 
-    /** The ministries this person leads (deleted ministries drop out by themselves). */
+    /** The services and churches whose attendance this person marks, as an usher. */
+    public function usherOf(): BelongsToMany
+    {
+        return $this->belongsToMany(Service::class, 'service_usher');
+    }
+
     /** The administrator who added them. */
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** The ministries this person leads (deleted ministries drop out by themselves). */
     public function ledMinistries(): BelongsToMany
     {
         return $this->belongsToMany(Ministry::class, 'ministry_leaders')->withTimestamps();

@@ -3,6 +3,7 @@ import { liveQuery } from 'dexie';
 import { db, getMeta, setMeta } from './db';
 import { http, isNetworkError, errorMessage } from './api';
 import { auth, sessionExpired, setUser } from './auth';
+import { deviceId } from './device';
 import { formatDate, fullName } from './util';
 
 /*
@@ -145,13 +146,24 @@ async function pushOp(op) {
     }
 }
 
-/** The request body for a queued attendance change: details when set here, and the marks made here. */
+/**
+ * The request body for a queued attendance change: details when set here, this phone's own
+ * visitor count when changed here, and the marks made here. A mark is true (here), false
+ * (undo my own mark) or 'theirs' (remove a mark this phone showed as someone else's).
+ */
 function gatheringPayload(op) {
+    const mine = op.visitors_mine ?? null;
     return {
         details_sent: Boolean(op.details),
         ...(op.details ?? {}),
-        ...(op.visitors !== null && op.visitors !== undefined ? { visitor_count: op.visitors } : {}),
-        marks: Object.entries(op.marks ?? {}).map(([member_id, present]) => ({ member_id, present })),
+        ...(mine !== null ? { device_id: deviceId(), visitors_mine: mine } : {}),
+        // Queued by the app before this update: the whole count, as it was then.
+        ...(mine === null && op.visitors !== null && op.visitors !== undefined ? { visitor_count: op.visitors } : {}),
+        marks: Object.entries(op.marks ?? {}).map(([member_id, mark]) => ({
+            member_id,
+            present: mark === true,
+            ...(mark === 'theirs' ? { theirs: true } : {}),
+        })),
     };
 }
 
@@ -174,6 +186,11 @@ async function buildForm(op) {
     }
     for (const id of data.ministry_ids ?? []) {
         form.append('ministry_ids[]', id);
+    }
+    // Services go only when they were changed, so this edit can't undo an administrator's change.
+    if (op.services_changed) {
+        form.append('services_sent', '1');
+        for (const id of data.service_ids ?? []) form.append('service_ids[]', id);
     }
     // Family links go only when they were changed, so this edit can't undo links made on another phone.
     if (op.relatives_changed) {
@@ -239,7 +256,7 @@ async function pull() {
 
     const photoUrls = [];
 
-    await db.transaction('rw', db.members, db.ministries, db.titles, db.areas, db.gatherings, db.notes, db.outbox, db.meta, async () => {
+    await db.transaction('rw', db.members, db.ministries, db.titles, db.areas, db.services, db.gatherings, db.notes, db.outbox, db.meta, async () => {
         // People and attendance lists with unsent local changes keep the local version until it uploads.
         const queued = await db.outbox.toArray();
         const pendingIds = new Set(queued.map((op) => op.member_id).filter(Boolean));
@@ -276,6 +293,10 @@ async function pull() {
         const titles = data.titles ?? [];
         await db.titles.bulkPut(titles.filter((t) => !t.deleted_at));
         await db.titles.bulkDelete(titles.filter((t) => t.deleted_at).map((t) => t.id));
+
+        const services = data.services ?? [];
+        await db.services.bulkPut(services.filter((s) => !s.deleted_at));
+        await db.services.bulkDelete(services.filter((s) => s.deleted_at).map((s) => s.id));
 
         const areas = data.areas ?? [];
         const goneAreas = areas.filter((a) => a.deleted_at);
@@ -318,6 +339,12 @@ async function pull() {
                 const serverTitles = new Set(data.titles.map((t) => t.id));
                 const staleTitles = (await db.titles.toCollection().primaryKeys()).filter((id) => !serverTitles.has(id));
                 await db.titles.bulkDelete(staleTitles);
+            }
+
+            if (data.services) {
+                const serverServices = new Set(data.services.map((s) => s.id));
+                const staleServices = (await db.services.toCollection().primaryKeys()).filter((id) => !serverServices.has(id));
+                await db.services.bulkDelete(staleServices);
             }
 
             if (data.areas) {

@@ -120,7 +120,7 @@ async function saveDraft() {
 
 <template>
     <main class="page">
-        <TopBar fallback="/account" />
+        <TopBar fallback="/settings" />
         <h1 class="mt-2 text-title font-bold tracking-tight">Text messages</h1>
 
         <div v-if="loadError" class="mt-6 rounded-xl bg-marigold-soft px-4 py-3 text-umber">

@@ -17,7 +17,7 @@ const label = computed(() => {
 <template>
     <RouterLink
         v-if="label"
-        to="/account"
+        to="/settings/phone"
         class="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-paper px-3 text-meta font-medium shadow-[inset_0_0_0_1.5px_var(--color-line)]"
     >
         <Icon

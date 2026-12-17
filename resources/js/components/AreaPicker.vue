@@ -2,31 +2,29 @@
 import { computed, ref } from 'vue';
 import Icon from './Icon.vue';
 import Sheet from './Sheet.vue';
-import { can } from '../auth';
-import { errorMessage, isNetworkError } from '../api';
-import { areaKey, tidyAreaName } from '../area-store';
-import { createArea } from '../areas';
+import { areaKey, closeAreas, tidyAreaName } from '../area-store';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
-import { syncState } from '../sync';
 import { people } from '../util';
 
 /*
   Choosing where someone lives from the church's list of areas, so everyone in Adenta is filed
-  under the same Adenta. Search to find it quickly. Someone allowed to manage areas can add a
-  missing one from here (it needs a connection); anyone else is told who can.
+  under the same Adenta. Search to find it quickly. A place that isn't in the list yet is added
+  right here, by anyone and even offline: the form keeps the new name (v-model:new-name) and the
+  server adds the area when the person is saved. A name close to one already in the list
+  ("Adentan" for Adenta) is offered first, so the list doesn't fill up with spellings.
 */
 const props = defineProps({
     modelValue: { type: Number, default: null },
     id: { type: String, default: 'area' },
     describedBy: { type: String, default: undefined },
+    newName: { type: String, default: '' },
 });
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'update:newName']);
 
 const list = useLiveQuery(() => db.areas.toArray());
 const members = useLiveQuery(() => activeMembers());
-const canAdd = computed(() => can('manage_ministries'));
 
 const counts = computed(() => {
     const map = new Map();
@@ -38,8 +36,6 @@ const chosen = computed(() => sorted.value.find((a) => a.id === props.modelValue
 
 const open = ref(false);
 const query = ref('');
-const error = ref('');
-const adding = ref(false);
 
 const fold = (text) => areaKey(text).normalize('NFD').replace(/[̀-ͯ]/g, '');
 const typed = computed(() => tidyAreaName(query.value));
@@ -48,35 +44,35 @@ const matches = computed(() => {
     return q ? sorted.value.filter((a) => fold(a.name).includes(q)) : sorted.value;
 });
 const exact = computed(() => sorted.value.find((a) => areaKey(a.name) === areaKey(typed.value)) ?? null);
+// Spelled a little differently from one already in the list: "Adentan", "Kasao".
+const similar = computed(() => (typed.value && !exact.value ? closeAreas(typed.value, sorted.value).filter((a) => !matches.value.includes(a)) : []));
 
 // On a computer the search box is ready to type in; on a phone the keyboard waits for a tap, so the list stays in view.
 const startInSearch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches;
 
 function openPicker() {
     query.value = '';
-    error.value = '';
     open.value = true;
 }
 
 function choose(id) {
     emit('update:modelValue', id);
+    emit('update:newName', '');
     open.value = false;
 }
 
-async function addTyped() {
+// A place not in the list yet: kept with the person and added to the list when they're saved.
+function addTyped() {
     if (exact.value) return choose(exact.value.id);
-    adding.value = true;
-    error.value = '';
-    try {
-        const area = await createArea(typed.value);
-        choose(area.id);
-    } catch (e) {
-        error.value = isNetworkError(e)
-            ? "You're offline. Connect to the internet to add a new area."
-            : errorMessage(e, "The area couldn't be added. Try again in a moment.");
-    } finally {
-        adding.value = false;
-    }
+    if (!typed.value) return;
+    emit('update:modelValue', null);
+    emit('update:newName', typed.value.slice(0, 80));
+    open.value = false;
+}
+
+function onEnter() {
+    if (matches.value.length === 1) choose(matches.value[0].id);
+    else addTyped();
 }
 </script>
 
@@ -89,7 +85,9 @@ async function addTyped() {
         aria-haspopup="dialog"
         @click="openPicker"
     >
-        <span class="min-w-0 truncate" :class="!chosen && 'text-placeholder'">{{ chosen?.name ?? 'Choose an area' }}</span>
+        <span v-if="chosen" class="min-w-0 truncate">{{ chosen.name }}</span>
+        <span v-else-if="newName" class="min-w-0 truncate">{{ newName }} <span class="text-meta font-medium text-brand">(new)</span></span>
+        <span v-else class="min-w-0 truncate text-placeholder">Choose or type an area</span>
     </button>
 
     <Sheet :open="open" title="Which area?" @close="open = false">
@@ -105,14 +103,18 @@ async function addTyped() {
                 autocapitalize="words"
                 enterkeyhint="done"
                 :data-autofocus="startInSearch ? '' : undefined"
-                @keydown.enter.prevent="matches.length === 1 ? choose(matches[0].id) : exact && choose(exact.id)"
+                @keydown.enter.prevent="onEnter"
             />
         </label>
 
         <div class="mt-3 grid gap-2" role="radiogroup" aria-label="Areas">
-            <button v-if="!typed" type="button" role="radio" class="option justify-between gap-3" :aria-checked="modelValue === null" @click="choose(null)">
+            <button v-if="!typed && newName" type="button" role="radio" class="option justify-between gap-3" aria-checked="true" @click="open = false">
+                <span class="min-w-0 truncate">{{ newName }} <span class="text-meta font-medium text-brand">(new)</span></span>
+                <Icon name="check" class="size-5 shrink-0 text-brand" />
+            </button>
+            <button v-if="!typed" type="button" role="radio" class="option justify-between gap-3" :aria-checked="modelValue === null && !newName" @click="choose(null)">
                 <span class="text-ink-soft">No area</span>
-                <Icon v-if="modelValue === null" name="check" class="size-5 shrink-0 text-brand" />
+                <Icon v-if="modelValue === null && !newName" name="check" class="size-5 shrink-0 text-brand" />
             </button>
             <button
                 v-for="a in matches"
@@ -131,19 +133,23 @@ async function addTyped() {
             </button>
         </div>
 
+        <!-- Not in the list: add it here, without leaving the form. -->
         <template v-if="typed && !exact">
-            <button v-if="canAdd" type="button" class="btn btn-outline mt-4 w-full" :disabled="adding || !syncState.online" @click="addTyped">
+            <template v-if="similar.length">
+                <p class="mt-4 text-meta font-semibold text-ink-soft">Did you mean</p>
+                <div class="mt-2 grid gap-2">
+                    <button v-for="a in similar" :key="a.id" type="button" class="option justify-between gap-3" @click="choose(a.id)">
+                        <span class="min-w-0 truncate">{{ a.name }}</span>
+                        <span class="shrink-0 text-meta font-medium text-ink-soft">{{ counts.get(a.id) ? people(counts.get(a.id)) : '' }}</span>
+                    </button>
+                </div>
+            </template>
+            <button type="button" class="btn mt-4 w-full" :class="matches.length || similar.length ? 'btn-outline' : 'btn-primary'" @click="addTyped">
                 <Icon name="plus" class="size-5" />
-                {{ adding ? 'Adding…' : `Add “${typed}” as a new area` }}
+                Add “{{ typed }}” as a new area
             </button>
-            <p v-if="error" class="field-error" role="alert">{{ error }}</p>
-            <p v-else-if="canAdd && !syncState.online" class="field-hint">You're offline. Connect to the internet to add a new area.</p>
-            <p v-else-if="!canAdd" class="mt-4 text-ink-soft">
-                “{{ typed }}” isn't in the list. An administrator can add it. For now, write the place in Directions.
-            </p>
+            <p class="field-hint">It's added to the list when you save this person. It works without internet too.</p>
         </template>
-        <p v-else-if="!sorted.length" class="mt-4 text-ink-soft">
-            No areas yet. {{ canAdd ? 'Type the first one above, like Adenta.' : 'An administrator can add them.' }}
-        </p>
+        <p v-if="!typed && !sorted.length" class="mt-4 text-ink-soft">No areas yet. Type the first one above, like Adenta.</p>
     </Sheet>
 </template>

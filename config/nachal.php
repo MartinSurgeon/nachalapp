@@ -50,14 +50,10 @@ return [
     | What an administrator can let each worker do, besides looking people up.
     | Administrators can always do all of it. "default" is switched on for new
     | workers. Deleting members, ministries, titles and attendance lists stays
-    | with administrators.
+    | with administrators. Which attendance lists a worker marks isn't a switch: an
+    | administrator assigns them to mark services and churches (Settings, Services and churches).
     */
     'permissions' => [
-        'take_attendance' => [
-            'label' => 'Take attendance',
-            'hint' => 'Mark who came to services and meetings.',
-            'default' => true,
-        ],
         'edit_members' => [
             'label' => 'Add and edit members',
             'hint' => 'Including photos and family links. Only administrators delete people.',
@@ -86,8 +82,8 @@ return [
     */
     'leader_permissions' => [
         'take_attendance' => [
-            'label' => 'Take attendance',
-            'hint' => 'Mark their members at services and at their ministry meetings.',
+            'label' => 'Take attendance at their ministry meetings',
+            'hint' => 'At services, they mark only where an administrator assigns them to mark.',
             'default' => true,
         ],
         'edit_members' => [
@@ -134,14 +130,13 @@ return [
     'phone_country_code' => env('NACHAL_PHONE_COUNTRY_CODE', '233'),
 
     /*
-    | Attendance. The services offered first when starting a list (ministry
-    | meetings are offered too). Someone is listed under "Not seen lately" when
-    | they haven't been to anything for this many weeks AND missed at least this
-    | many recorded services, so a Sunday nobody recorded doesn't count against
-    | anyone. "missed_text" is the message offered for reaching out to them by
-    | text or WhatsApp; {name} becomes their first name.
+    | Attendance. An administrator sets up the services and churches in the app.
+    | Someone is listed under "Not seen lately" when they haven't been to anything
+    | for this many weeks AND missed at least this many recorded services of their
+    | own, so a Sunday nobody recorded doesn't count against anyone. "missed_text"
+    | is the message offered for reaching out to them by text or WhatsApp; {name}
+    | becomes their first name.
     */
-    'gathering_titles' => ['Sunday service', 'Midweek service', 'Prayer meeting'],
     'missing_after_weeks' => 3,
     'missed_text' => "Hello {name}, we've missed you at Nachal Cathedral these past few weeks. We hope you're well, and we'd love to see you on Sunday. God bless you.",
     // How far back phones keep attendance (older lists stay on the server).
@@ -172,7 +167,7 @@ return [
     /*
     | The app's own backup (php artisan nachal:backup, see App\Support\Backups). The scheduler runs it every
     | night at this time (24-hour clock, server time). Administrators see when the last one was made on the
-    | Account page. The copies go in storage/app/backups unless NACHAL_BACKUP_PATH names another folder,
+    | Settings page. The copies go in storage/app/backups unless NACHAL_BACKUP_PATH names another folder,
     | which must be outside storage/app/private, where the photos are.
     */
     'backup' => [

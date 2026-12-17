@@ -1,6 +1,6 @@
 import { placeOf } from './area-store';
 import { familyGroups } from './relatives';
-import { ageOn, byName, monthName, parseDate } from './util';
+import { ageOn, byName, monthName, parseBirth } from './util';
 
 /*
   Ways to arrange the members list. Each returns sections of
@@ -67,8 +67,10 @@ function byLocation(members) {
 }
 
 function oldestFirst(a, b) {
-    const da = a.date_of_birth ?? '9999';
-    const db = b.date_of_birth ?? '9999';
+    // Someone whose year isn't known ("--12-25") goes with those without a date.
+    const year = (m) => (m.date_of_birth && !m.date_of_birth.startsWith('--') ? m.date_of_birth : '9999');
+    const da = year(a);
+    const db = year(b);
     return da === db ? byName(a, b) : da.localeCompare(db);
 }
 
@@ -108,7 +110,7 @@ function byMinistry(members, ministries) {
 
 function byBirthday(members, today) {
     const thisMonth = today.getMonth() + 1;
-    const map = collect(members, (m) => [parseDate(m.date_of_birth)?.m ?? '~none']);
+    const map = collect(members, (m) => [parseBirth(m.date_of_birth)?.m ?? '~none']);
     const sections = [];
     for (let i = 0; i < 12; i++) {
         const month = ((thisMonth - 1 + i) % 12) + 1;
@@ -116,7 +118,7 @@ function byBirthday(members, today) {
         sections.push({
             key: `b${month}`,
             title: i === 0 ? `${monthName(month - 1)} (this month)` : monthName(month - 1),
-            members: map.get(month).sort((a, b) => parseDate(a.date_of_birth).d - parseDate(b.date_of_birth).d || byName(a, b)),
+            members: map.get(month).sort((a, b) => parseBirth(a.date_of_birth).d - parseBirth(b.date_of_birth).d || byName(a, b)),
         });
     }
     if (map.has('~none')) {

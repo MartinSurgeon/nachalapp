@@ -5,7 +5,8 @@ import { parseDate } from '../util';
 
 const props = defineProps({
     gathering: { type: Object, required: true },
-    ministryName: { type: String, default: '' },
+    // The line under the name: the church a part belongs to, or the ministry.
+    subtitle: { type: String, default: '' },
 });
 
 const date = computed(() => {
@@ -26,7 +27,7 @@ const present = computed(() => props.gathering.present_ids?.length ?? 0);
         </span>
         <span class="min-w-0 flex-1">
             <span class="block truncate font-semibold">{{ gathering.title }}</span>
-            <span v-if="ministryName" class="block truncate text-meta text-brand">{{ ministryName }}</span>
+            <span v-if="subtitle" class="block truncate text-meta text-brand">{{ subtitle }}</span>
             <span v-if="gathering._pending" class="mt-0.5 flex items-center gap-1 text-meta text-umber">
                 <Icon name="clock" class="size-3.5" />
                 Waiting to upload

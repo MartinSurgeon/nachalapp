@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\MinistryController;
 use App\Http\Controllers\Api\NoteController;
 use App\Http\Controllers\Api\PasswordController;
+use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\SyncController;
 use App\Http\Controllers\Api\TitleController;
 use App\Http\Controllers\Api\WorkerController;
@@ -58,11 +60,18 @@ Route::middleware('auth')->group(function () {
         Route::post('gatherings/{id}', [GatheringController::class, 'upsert'])->whereUuid('id');
         Route::delete('gatherings/{id}', [GatheringController::class, 'destroy'])->whereUuid('id');
 
+        Route::post('services', [ServiceController::class, 'store']);
+        Route::put('services/{service}', [ServiceController::class, 'update']);
+        Route::post('services/{service}/people', [ServiceController::class, 'people']);
+        Route::delete('services/{service}', [ServiceController::class, 'destroy']);
+
         Route::get('messages', [MessageController::class, 'index']);
         Route::get('messages/balance', [MessageController::class, 'balance']);
         Route::put('messages/birthday', [MessageController::class, 'updateBirthday']);
         Route::get('messages/{id}', [MessageController::class, 'show'])->whereUuid('id');
         Route::post('messages/{id}', [MessageController::class, 'send'])->whereUuid('id')->middleware('throttle:20,1');
+
+        Route::put('settings/birth-year', [SettingController::class, 'birthYear']);
 
         Route::get('workers', [WorkerController::class, 'index']);
         Route::post('workers', [WorkerController::class, 'store']);

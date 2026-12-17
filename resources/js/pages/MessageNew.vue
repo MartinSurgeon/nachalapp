@@ -31,6 +31,7 @@ const options = useOptions();
 const members = useLiveQuery(() => activeMembers());
 const ministries = useLiveQuery(() => db.ministries.toArray());
 const gatherings = useLiveQuery(() => db.gatherings.toArray());
+const services = useLiveQuery(() => db.services.toArray());
 
 // From the server: whether texts can be sent, the sender ID and the credit left.
 const sms = ref(null);
@@ -49,7 +50,7 @@ onMounted(async () => {
 // Who gets it
 
 const notSeen = computed(() =>
-    notSeenLately(members.value ?? [], gatherings.value ?? [], options.value.missing_after_weeks ?? 3, todayYmd()).map((i) => i.member),
+    notSeenLately(members.value ?? [], gatherings.value ?? [], options.value.missing_after_weeks ?? 3, todayYmd(), services.value ?? []).map((i) => i.member),
 );
 
 const audience = reactive({ kind: 'everyone', ministryId: null, location: '', picked: [] });

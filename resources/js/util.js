@@ -48,6 +48,34 @@ export function parseDate(ymd) {
     return y && m && d ? { y, m, d } : null;
 }
 
+/**
+ * A date of birth: "1988-12-25" → { y: 1988, m: 12, d: 25 }. "--12-25" is a birthday whose year
+ * isn't known (the way ISO 8601 writes a date without a year) → { y: null, m: 12, d: 25 }.
+ */
+export function parseBirth(value) {
+    const noYear = /^--(\d{2})-(\d{2})$/.exec(value ?? '');
+    if (noYear) return { y: null, m: Number(noYear[1]), d: Number(noYear[2]) };
+    return parseDate(value);
+}
+
+/** "25 December 1988", or "25 December" when the year isn't known. */
+export function formatBirth(value) {
+    const p = parseBirth(value);
+    return p ? `${p.d} ${MONTHS[p.m - 1]}${p.y ? ` ${p.y}` : ''}` : '';
+}
+
+/** Day, month and (maybe) year back into "1988-12-25" or "--12-25". */
+export function birthValue(year, month, day) {
+    const two = (n) => String(n).padStart(2, '0');
+    if (!month || !day) return '';
+    return year ? `${year}-${two(month)}-${two(day)}` : `--${two(month)}-${two(day)}`;
+}
+
+/** How many days the month has: 29 for February when the year isn't known. */
+export function daysInMonth(month, year) {
+    return new Date(Date.UTC(year || 2000, month, 0)).getUTCDate();
+}
+
 export function formatDate(ymd) {
     const p = parseDate(ymd);
     return p ? `${p.d} ${MONTHS[p.m - 1]} ${p.y}` : '';

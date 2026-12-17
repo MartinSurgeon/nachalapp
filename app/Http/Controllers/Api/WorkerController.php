@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ministry;
+use App\Models\Service;
 use App\Models\User;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
@@ -111,9 +112,16 @@ class WorkerController extends Controller
             // A new role has its own switches: start from that role's usual ones.
             $worker->permissions = self::defaultsFor($role);
         }
-        DB::transaction(function () use ($worker, $ministryIds) {
+        DB::transaction(function () use ($worker, $ministryIds, $roleChanged) {
             $worker->save();
             self::leadMinistries($worker, $ministryIds);
+            // An administrator marks everything already, so they stop being anyone's usher.
+            if ($roleChanged && $worker->isAdmin()) {
+                self::stopUshering($worker);
+            } elseif (array_key_exists('name', $worker->getChanges())) {
+                // Phones show the ushers by name.
+                Service::whereHas('ushers', fn ($q) => $q->whereKey($worker->id))->update(['updated_at' => now()]);
+            }
         });
         $worker->load('ledMinistries');
 
@@ -142,9 +150,20 @@ class WorkerController extends Controller
         $this->guardAgainstLockout($request, $worker, 'remove yourself');
 
         self::signOutEverywhere($worker);
-        $worker->delete();
+        DB::transaction(function () use ($worker) {
+            self::stopUshering($worker);
+            $worker->delete();
+        });
 
         return response()->noContent();
+    }
+
+    /** Take someone off every service they usher at, so phones stop showing them there. */
+    private static function stopUshering(User $worker): void
+    {
+        $ids = $worker->usherOf()->pluck('services.id');
+        $worker->usherOf()->detach();
+        Service::withTrashed()->whereIn('id', $ids)->update(['updated_at' => now()]);
     }
 
     /** No one can lock themselves out, and the church always keeps one administrator. */

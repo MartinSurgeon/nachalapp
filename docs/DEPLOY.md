@@ -1,6 +1,6 @@
 # Putting Nachal live on Namecheap (Stellar, cPanel)
 
-The app lives at **https://nachal.rmgroupstrategies.com**, a subdomain with its own folder. The website already in
+The app lives at **<https://nachal.rmgroupstrategies.com>**, a subdomain with its own folder. The website already in
 `public_html` is not touched by any of this.
 
 ```
@@ -37,11 +37,13 @@ The first line prints the path back, the last prints `Composer version 2…`. If
 `ls /opt/alt/` and say which `php8x` folders it lists: every PHP path in `.cpanel.yml` must match.
 
 **3. Database.** cPanel → **MySQL Database Wizard**:
+
 1. Database name `nachal`. cPanel makes it `<user>_nachal`.
 2. User `nachal`, with a strong password from **Password Generator**. Keep the password somewhere safe.
 3. Tick **ALL PRIVILEGES** → **Make Changes**.
 
 **4. Subdomain.** cPanel → **Domains** → **Create A New Domain**:
+
 - Domain: `nachal.rmgroupstrategies.com`
 - Untick **Share document root**. Document root: **`nachalapp/public`** (cPanel shows `/home/<user>/` before it).
 - **Submit**.
@@ -50,6 +52,7 @@ The first line prints the path back, the last prints `Composer version 2…`. If
 Wait for the green padlock. HTTPS is required: phones only let the app work offline on a secure site.
 
 **6. Copy the code from GitHub.** cPanel → **Git Version Control** → **Create**:
+
 - Clone a Repository: **on**
 - Clone URL: `https://github.com/MartinSurgeon/nachalapp.git`
 - Repository Path: `/home/<user>/repositories/nachalapp`
@@ -116,10 +119,11 @@ cd ~/nachalapp
 Use your own phone number. It asks for a password as you type (nothing shows on screen); use at least 8 characters.
 The seeder only adds the eight starter ministries on a live site; it never adds demo people or a test sign-in.
 
-**11. Try it.** Open https://nachal.rmgroupstrategies.com on your phone, sign in with that number and password, add a
-member, and check they appear. Then add workers inside the app (Account → Workers).
+**11. Try it.** Open <https://nachal.rmgroupstrategies.com> on your phone, sign in with that number and password, add a
+member, and check they appear. Then add workers inside the app (Settings → Workers).
 
-**12. The timer, for birthday texts and backups.** cPanel → **Cron Jobs** → Common Settings **Once Per Minute** →
+**12. The timer, for birthday texts and backups.** cPanel → **Cron Jobs** → Common Settings **Once Per Five Minutes**
+(Namecheap has no Once Per Minute; every 5 minutes is enough, because the app's jobs all start on the hour) →
 Command:
 
 ```
@@ -132,7 +136,7 @@ administrator switches them on under Text messages.
 **13. Nightly backup.** There's nothing to set up: the app makes its own backup every night at 2:00, on the timer
 from step 12. It copies the whole database every night and keeps each copy for 30 days, and copies the member photos
 whenever they've changed (the newest 4 of those are kept). The copies are in `~/nachalapp/storage/app/backups`.
-Administrators see when the last one was made on the Account page, and Home warns them if one fails or a night is
+Administrators see when the last one was made in Settings (Backups), and Home warns them if one fails or a night is
 missed.
 
 Make the first copy now, to check it works. **Terminal**:
