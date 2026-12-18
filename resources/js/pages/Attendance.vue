@@ -5,6 +5,7 @@ import GatheringRow from '../components/GatheringRow.vue';
 import Icon from '../components/Icon.vue';
 import KeepOpenSheet from '../components/KeepOpenSheet.vue';
 import NotSeenCard from '../components/NotSeenCard.vue';
+import OnNowCard from '../components/OnNowCard.vue';
 import PageHeader from '../components/PageHeader.vue';
 import Sheet from '../components/Sheet.vue';
 import { listId, startGathering } from '../attendance';
@@ -133,6 +134,7 @@ const serviceSlots = computed(() => myServices.value.map((g) => ({ ...g, slots: 
 const anyTimed = computed(() => serviceSlots.value.some((g) => g.slots.some((s) => s.state.timed)));
 
 const keeping = ref(null);
+const onNowCount = ref(0);
 
 /** A list already started opens (closed, it can still be read, and opened again there); otherwise start one. */
 function choose(slot) {
@@ -170,7 +172,10 @@ function startOther() {
     <main class="page">
         <PageHeader title="Attendance" />
 
-        <button v-if="canStart" type="button" class="btn btn-primary w-full" @click="openStart">
+        <OnNowCard class="mb-4" @count="onNowCount = $event" />
+
+        <!-- Second to the On now card when there is one, so there's one main thing to tap. -->
+        <button v-if="canStart" type="button" class="btn w-full" :class="onNowCount ? 'btn-outline' : 'btn-primary'" @click="openStart">
             <Icon name="attendance" class="size-5" />
             Take attendance
         </button>

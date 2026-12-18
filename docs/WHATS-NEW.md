@@ -6,6 +6,31 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 18 December 2026: "First service has started" at the top of the app
+
+**What was wrong.** Even with service times, someone still had to remember to open Attendance, tap Take attendance and
+pick the right service. On a busy Sunday morning, with people already walking in, that's easy to forget.
+
+**What changed.** When a service you mark is on, a purple **On now** box shows at the very top of Home and of
+Attendance. It says **"First service has started"**, how long marking stays open, and how many people are marked so
+far, with one big **Mark attendance** button. Tap it and the list opens. If nobody has started the list yet, tapping
+starts it, and every phone gets the same list, so it doesn't matter who taps first. In the hour before a service starts
+it says **"First service starts at 7:00am"** instead, because you can already mark the people who arrive early. In the
+last 15 minutes it says **"Closes in 10 minutes"**, so nobody is caught out. To people who can keep lists open longer it
+adds "Running late? Open the list to keep it open longer." The box goes away by itself when the service closes. It
+works without internet, because the phone knows the service times.
+
+Only the people assigned to mark a service see it, and only for services that have days and times. Administrators see
+every service that's on.
+
+**A real-life example.** It's 6:45 on Sunday. Sister Esi opens the app and the top of Home says **"First service starts
+at 7:00am. You can mark attendance now."** She taps **Mark attendance** and starts marking as people come in. At 9:20
+her phone says **"Closes in 10 minutes"**. The service is running late, so Brother Kwame keeps it open for another hour.
+
+**What to do.** Nothing more than for service times: give each service its days and times and assign who marks it.
+
+---
+
 ## 18 December 2026: service times, lists that fill themselves, and buttons instead of underlined links
 
 ### Each service and church has its own time
