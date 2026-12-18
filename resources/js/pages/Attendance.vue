@@ -201,11 +201,13 @@ function startOther() {
                         </template>
                     </div>
                 </template>
-                <p v-else-if="isAdmin" class="mt-6 text-ink-soft">
-                    No services or churches yet.
-                    <RouterLink to="/services" class="font-semibold text-brand underline underline-offset-4" @click="starting = false">Set them up</RouterLink>
-                    and choose who marks each one.
-                </p>
+                <template v-else-if="isAdmin">
+                    <p class="mt-6 text-ink-soft">No services or churches yet. Add them, and choose who marks each one.</p>
+                    <RouterLink to="/services" class="btn btn-outline mt-3 w-full" @click="starting = false">
+                        <Icon name="plus" class="size-5" />
+                        Set up services and churches
+                    </RouterLink>
+                </template>
 
                 <template v-if="myMinistries.length">
                     <h3 class="mt-6 mb-2 text-meta font-semibold text-ink-soft">Ministry meetings</h3>

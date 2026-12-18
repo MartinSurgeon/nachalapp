@@ -10,7 +10,7 @@ import { errorMessage, isNetworkError } from '../api';
 import { addWorker, listWorkers, newCode, removeWorker, updateWorker } from '../workers';
 import { toast } from '../toast';
 import { ushersAt } from '../services';
-import { formatDate, localYmd } from '../util';
+import { formatDate, joinList, localYmd } from '../util';
 
 /*
   Administrators decide who can sign in. Adding a worker gives a one-time code
@@ -67,10 +67,6 @@ function initials(name) {
 
 function firstName(worker) {
     return worker.name.split(' ')[0];
-}
-
-function joinList(items) {
-    return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 }
 
 // For the list: what each worker can do besides looking people up.
@@ -586,7 +582,8 @@ function addedLine(worker) {
                                 ? joinList(ushersAt(selected.id, services ?? []))
                                 : `Nothing yet. ${firstName(selected)} sees only the services and churches you assign them to mark.` }}
                         </p>
-                        <RouterLink to="/services" class="mt-1 inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-4" @click="selected = null">
+                        <RouterLink to="/services" class="btn btn-outline mt-3" @click="selected = null">
+                            <Icon name="attendance" class="size-5" />
                             Choose in Services and churches
                         </RouterLink>
                     </section>

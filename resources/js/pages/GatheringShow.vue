@@ -11,7 +11,7 @@ import { auth, can } from '../auth';
 import { changeVisitors, deleteGathering, markOf, togglePresent } from '../attendance';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
-import { canMarkGathering, isIn, serviceLabel } from '../services';
+import { canMarkGathering, isIn, serviceLabel, usualServices } from '../services';
 import { toast } from '../toast';
 import { byName, dayAndDate } from '../util';
 import { placeOf } from '../area-store';
@@ -19,8 +19,9 @@ import { placeOf } from '../area-store';
 /*
   Taking attendance: tap a person to mark them present, tap again to undo.
   Each tap is saved on this phone at once and uploads when there's a connection.
-  A service's list shows its own people. Anyone else can still be found by name and
-  marked, and then shows under "Also here".
+  A service's list shows its own people first: those put in it, and those who usually come
+  to it (learned from earlier lists). Everyone else is below and can be found by name; once
+  marked they show under "Also here", and are on the list from next time.
 */
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
@@ -43,7 +44,13 @@ const parentName = computed(() => {
 });
 // Only a service with people of its own narrows the list; an open one lists everyone.
 const narrowed = computed(() => Boolean(service.value && !service.value.open));
-const onList = (m) => !narrowed.value || isIn(m, service.value);
+// Who usually comes where, from the other lists on this phone. This list is left out, so
+// someone found by name and marked today moves onto the list from next time, not mid-service.
+const otherLists = useLiveQuery(() => db.gatherings.toArray());
+const usual = computed(() =>
+    usualServices((otherLists.value ?? []).filter((g) => g.id !== props.id), services.value ?? []),
+);
+const onList = (m) => !narrowed.value || isIn(m, service.value, usual.value);
 
 const ministry = useLiveQuery(
     () => (gathering.value?.ministry_id ? db.ministries.get(gathering.value.ministry_id) : null),
@@ -71,7 +78,7 @@ const counts = computed(() => {
     return { all: listed.length, present: here + extra, missing: listed.length - here };
 });
 
-// A service's own people first. Anyone else shows once marked, or when searched for.
+// A service's own people first, then anyone marked who isn't on its list, then everyone else.
 // For a ministry's meeting, its own members come first.
 const sections = computed(() => {
     const q = normalize(query.value.trim());
@@ -82,13 +89,13 @@ const sections = computed(() => {
     if (narrowed.value) {
         const own = list.filter(onList);
         const others = list.filter((m) => !onList(m));
-        // "Not marked" means this list's own people still to come.
+        // "Not marked" means this list's own people still to come; a search there still finds anyone.
         const extraHere = show.value === 'missing' ? [] : others.filter((m) => present.value.has(m.id));
-        const found = q && show.value !== 'present' ? others.filter((m) => !present.value.has(m.id)) : [];
+        const rest = show.value === 'all' || (q && show.value === 'missing') ? others.filter((m) => !present.value.has(m.id)) : [];
         return [
             { key: 'own', title: '', members: own },
-            { key: 'extra', title: 'Also here', note: `Not on the ${service.value.name} list`, members: extraHere },
-            { key: 'found', title: 'Not on this list', note: 'Tap to mark them here', members: found },
+            { key: 'extra', title: 'Also here', note: `On the ${service.value.name} list from next time`, members: extraHere },
+            { key: 'rest', title: 'Everyone else', note: `Not on the ${service.value.name} list yet`, members: rest },
         ].filter((s) => s.members.length);
     }
     const ministryId = gathering.value?.ministry_id;
@@ -101,7 +108,9 @@ const sections = computed(() => {
     ].filter((s) => s.members.length);
 });
 
-const nothingShown = computed(() => sections.value.every((s) => !s.members.length));
+// Until the people (and, for a service, who usually comes) have loaded, say nothing.
+const loading = computed(() => members.value === undefined || (narrowed.value && otherLists.value === undefined));
+const nothingShown = computed(() => !loading.value && sections.value.every((s) => !s.members.length));
 
 // Anyone can look at a list; marking it is for its ushers (and administrators).
 const canMark = computed(() => canMarkGathering(gathering.value, services.value ?? []));
@@ -206,15 +215,15 @@ async function remove() {
             </div>
 
             <p v-if="members && !members.length" class="mt-6 text-ink-soft">No one is in the directory yet, so there's no one to mark.</p>
-            <p v-else-if="narrowed && !counts.all && !query.trim() && show === 'all'" class="mt-6 text-ink-soft">
-                No one is on the {{ service.name }} list yet. Find people by name above to mark them, and ask an administrator to put them in
-                {{ service.name }}.
+            <p v-else-if="narrowed && !loading && !counts.all && !query.trim() && show === 'all'" class="mt-6 rounded-xl bg-brand-soft px-4 py-3">
+                No one is on the {{ service.name }} list yet. Tap the people who came below, or find them by name. Everyone marked here is
+                on the list from next time.
             </p>
             <p v-else-if="nothingShown" class="mt-6 text-ink-soft">
                 {{ query.trim() ? `No one matches “${query.trim()}”.` : show === 'present' ? 'No one is marked present yet.' : 'Everyone is marked present.' }}
             </p>
 
-            <section v-for="section in sections" :key="section.key" :aria-label="section.title || 'Members'" class="mt-1">
+            <section v-for="section in loading ? [] : sections" :key="section.key" :aria-label="section.title || 'Members'" class="mt-1">
                 <h2 v-if="section.title" class="mt-4 border-b border-line pb-1 text-name font-bold text-brand">
                     {{ section.title }}
                     <span v-if="section.note" class="ml-1 text-meta font-medium text-ink-soft">{{ section.note }}</span>

@@ -10,7 +10,7 @@ import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
-import { changePeople, createService, deleteService, partsOf, updateService } from '../services';
+import { USUAL_VISITS, changePeople, createService, deleteService, isChosen, isIn, partsOf, updateService, usualServices } from '../services';
 import { toast } from '../toast';
 import { listWorkers } from '../workers';
 import { byName, people } from '../util';
@@ -18,7 +18,8 @@ import { placeOf } from '../area-store';
 
 /*
   One service or church: who is on its list and who marks it. Online only, like ministries.
-  - Who is on its list: everyone, or the people put in it, one by one or a whole ministry at once.
+  - Who is on its list: everyone, or the people who come to it. Those are learned from attendance
+    (nobody has to be sorted first), plus anyone put in by hand, one by one or a whole ministry.
   - A church with parts (Saved Church) has no list of its own: each part has one.
   - Who marks it: workers and ministry leaders assigned to mark it. Those assigned to a church mark all its parts.
 */
@@ -35,9 +36,16 @@ const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
 
 const direct = computed(() => (members.value ?? []).filter((m) => m.service_ids?.includes(serviceId.value)).sort(byName));
 const viaMinistry = (m) => (service.value?.ministry_ids ?? []).filter((id) => m.ministry_ids?.includes(id));
-const onList = computed(() =>
-    service.value?.open ? (members.value ?? []) : (members.value ?? []).filter((m) => m.service_ids?.includes(serviceId.value) || viaMinistry(m).length),
+// Who usually comes here, learned from the attendance lists on this phone.
+const lists = useLiveQuery(() => db.gatherings.toArray());
+const usual = computed(() => usualServices(lists.value ?? [], services.value ?? []));
+const onList = computed(() => (members.value ?? []).filter((m) => isIn(m, service.value, usual.value)));
+const learned = computed(() =>
+    (members.value ?? []).filter((m) => !isChosen(m, service.value) && usual.value.get(m.id)?.has(serviceId.value)).sort(byName),
 );
+// A long list shows its first few until asked for the rest.
+const showAllLearned = ref(false);
+const learnedShown = computed(() => (showAllLearned.value ? learned.value : learned.value.slice(0, 8)));
 const hasOwnPeople = computed(() => direct.value.length > 0 || (service.value?.ministry_ids ?? []).length > 0);
 const canHaveParts = computed(() => service.value && !service.value.parent_id && !service.value.open && !hasOwnPeople.value);
 
@@ -214,10 +222,11 @@ async function remove() {
         </div>
 
         <template v-else-if="service">
-            <RouterLink v-if="parent" :to="`/services/${parent.id}`" class="mt-2 inline-block text-meta font-semibold text-brand underline-offset-4 hover:underline">
+            <RouterLink v-if="parent" :to="`/services/${parent.id}`" class="chip mt-2 gap-1 pr-3 text-meta font-semibold text-brand active:bg-brand-soft">
                 Part of {{ parent.name }}
+                <Icon name="chevron" class="size-4" />
             </RouterLink>
-            <div class="flex items-start gap-2" :class="parent ? '' : 'mt-2'">
+            <div class="mt-2 flex items-start gap-2">
                 <h1 class="min-w-0 flex-1 text-title font-bold tracking-tight break-words">{{ service.name }}</h1>
                 <button type="button" class="btn-icon -mr-3 shrink-0 text-ink-soft" :aria-label="`Rename or delete ${service.name}`" @click="editing = true">
                     <Icon name="edit" class="size-5" />
@@ -261,8 +270,8 @@ async function remove() {
                 <h2 id="who-heading" class="border-b border-line pb-1 text-name font-bold">Who is on its list</h2>
                 <div class="mt-3 grid gap-2" role="radiogroup" aria-labelledby="who-heading">
                     <button type="button" role="radio" class="option flex-col items-start gap-0.5 py-3 text-left" :aria-checked="!service.open" :disabled="busy" @click="service.open && setOpen(false)">
-                        <span class="font-semibold">Only the people put in it</span>
-                        <span class="text-meta font-normal text-ink-soft">One by one, or a whole ministry at once</span>
+                        <span class="font-semibold">The people who come to it</span>
+                        <span class="text-meta font-normal text-ink-soft">Whoever is marked here, and anyone you put in it</span>
                     </button>
                     <button type="button" role="radio" class="option flex-col items-start gap-0.5 py-3 text-left" :aria-checked="service.open" :disabled="busy" @click="!service.open && setOpen(true)">
                         <span class="font-semibold">Everyone in the church</span>
@@ -271,6 +280,47 @@ async function remove() {
                 </div>
 
                 <template v-if="!service.open">
+                    <h3 class="mt-6 font-bold">From attendance <span class="font-normal text-ink-soft">({{ learned.length }})</span></h3>
+                    <p class="text-meta text-ink-soft">
+                        Everyone marked at {{ service.name }} on one of their last {{ USUAL_VISITS }} visits. Nobody has to be put in first:
+                        the list fills itself, and someone who moves to another service drops off after a few weeks.
+                    </p>
+                    <p v-if="!learned.length" class="mt-2 text-ink-soft">No one yet. People join as soon as they're marked here.</p>
+                    <ul v-else class="mt-2 divide-y divide-line">
+                        <li v-for="m in learnedShown" :key="m.id" class="flex items-center gap-3 py-2">
+                            <MemberPhoto :member="m" :size="40" />
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate font-semibold"><PersonName :member="m" /></span>
+                                <span v-if="placeOf(m)" class="block truncate text-meta text-ink-soft">{{ placeOf(m) }}</span>
+                            </span>
+                        </li>
+                    </ul>
+                    <button v-if="learned.length > learnedShown.length" type="button" class="btn btn-outline mt-2" @click="showAllLearned = true">
+                        Show all {{ learned.length }}
+                    </button>
+
+                    <div class="mt-6 flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-bold">Put in by hand <span class="font-normal text-ink-soft">({{ direct.length }})</span></h3>
+                        <button type="button" class="btn btn-outline" :disabled="busy" @click="openPicker">
+                            <Icon name="plus" class="size-5" />
+                            Add people
+                        </button>
+                    </div>
+                    <p class="text-meta text-ink-soft">For people you know come here. You can also choose it on their page, under Edit.</p>
+                    <p v-if="!direct.length" class="mt-2 text-ink-soft">No one yet.</p>
+                    <ul v-else class="mt-2 divide-y divide-line">
+                        <li v-for="m in direct" :key="m.id" class="flex items-center gap-3 py-2">
+                            <MemberPhoto :member="m" :size="40" />
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate font-semibold"><PersonName :member="m" /></span>
+                                <span v-if="placeOf(m)" class="block truncate text-meta text-ink-soft">{{ placeOf(m) }}</span>
+                            </span>
+                            <button type="button" class="btn-icon -mr-3 shrink-0 text-ink-soft" :disabled="busy" :aria-label="`Take ${m.first_name} off the list`" @click="removePerson(m)">
+                                <Icon name="close" class="size-5" />
+                            </button>
+                        </li>
+                    </ul>
+
                     <h3 class="mt-6 font-bold">Whole ministries</h3>
                     <p class="text-meta text-ink-soft">Everyone in a ministry you choose is on the list, and anyone who joins it later too.</p>
                     <p v-if="!ministries?.length" class="mt-2 text-ink-soft">No ministries yet.</p>
@@ -289,27 +339,6 @@ async function remove() {
                             {{ m.name }}
                         </button>
                     </div>
-
-                    <div class="mt-6 flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="font-bold">People put in one by one <span class="font-normal text-ink-soft">({{ direct.length }})</span></h3>
-                        <button type="button" class="btn btn-outline" :disabled="busy" @click="openPicker">
-                            <Icon name="plus" class="size-5" />
-                            Add people
-                        </button>
-                    </div>
-                    <p v-if="!direct.length" class="mt-2 text-ink-soft">No one yet.</p>
-                    <ul v-else class="mt-2 divide-y divide-line">
-                        <li v-for="m in direct" :key="m.id" class="flex items-center gap-3 py-2">
-                            <MemberPhoto :member="m" :size="40" />
-                            <span class="min-w-0 flex-1">
-                                <span class="block truncate font-semibold"><PersonName :member="m" /></span>
-                                <span v-if="placeOf(m)" class="block truncate text-meta text-ink-soft">{{ placeOf(m) }}</span>
-                            </span>
-                            <button type="button" class="btn-icon -mr-3 shrink-0 text-ink-soft" :disabled="busy" :aria-label="`Take ${m.first_name} off the list`" @click="removePerson(m)">
-                                <Icon name="close" class="size-5" />
-                            </button>
-                        </li>
-                    </ul>
                 </template>
             </section>
 
@@ -367,7 +396,9 @@ async function remove() {
                         <span class="min-w-0 flex-1">
                             <span class="block truncate font-semibold"><PersonName :member="m" /></span>
                             <span class="block truncate text-meta text-ink-soft">
-                                {{ viaMinistry(m).length ? 'On the list already, through a ministry' : placeOf(m) }}
+                                {{ viaMinistry(m).length
+                                    ? 'On the list already, through a ministry'
+                                    : usual.get(m.id)?.has(serviceId) ? 'On the list already, from attendance' : placeOf(m) }}
                             </span>
                         </span>
                         <span
