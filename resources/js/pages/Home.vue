@@ -139,9 +139,9 @@ const recent = computed(() =>
             </section>
 
             <section v-if="members.length" class="mt-10" aria-labelledby="recent-heading">
-                <div class="flex items-baseline justify-between">
+                <div class="flex items-center justify-between gap-3">
                     <h2 id="recent-heading" class="text-section font-bold">Recently added</h2>
-                    <RouterLink to="/members" class="btn-quiet -mr-3 inline-flex min-h-11 items-center font-bold">See everyone</RouterLink>
+                    <RouterLink to="/members" class="btn btn-outline min-h-11 shrink-0 px-4">See everyone</RouterLink>
                 </div>
                 <ul class="mt-2">
                     <li v-for="m in recent" :key="m.id">

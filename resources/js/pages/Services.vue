@@ -8,18 +8,22 @@ import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
-import { byServiceName, createService, isIn, partsOf } from '../services';
+import { byServiceName, createService, isIn, partsOf, usualServices } from '../services';
+import { scheduleLabel, scheduleOf } from '../service-times';
 import { syncState } from '../sync';
 import { people } from '../util';
 
 /*
   Administrators set up the services and churches whose attendance is taken: First service,
   Midweek service, Saved Church with its parts. Each one's page says who is on its list and
-  who marks it. Workers see only the ones they are assigned to mark.
+  who marks it. Workers see only the ones they are assigned to mark. Nobody has to be sorted
+  into one first: a list fills itself with the people marked at it.
 */
 const router = useRouter();
 const services = useLiveQuery(() => db.services.toArray());
 const members = useLiveQuery(() => activeMembers());
+const lists = useLiveQuery(() => db.gatherings.toArray());
+const usual = computed(() => usualServices(lists.value ?? [], services.value ?? []));
 
 const OFFLINE = "You're offline. Connect to the internet to change services and churches.";
 
@@ -27,7 +31,13 @@ function describe(service) {
     const parts = partsOf(service, services.value ?? []);
     if (parts.length) return `${parts.length} ${parts.length === 1 ? 'part' : 'parts'}: ${parts.map((p) => p.name).join(', ')}`;
     if (service.open) return 'Everyone in the church';
-    return people((members.value ?? []).filter((m) => isIn(m, service)).length);
+    const count = (members.value ?? []).filter((m) => isIn(m, service, usual.value)).length;
+    return count ? people(count) : 'No one yet: it fills as people are marked';
+}
+
+/** "Sundays, 7:00am to 9:30am" (a part without its own times shows its church's), or "No set time". */
+function timesLine(service) {
+    return scheduleLabel(scheduleOf(service, services.value ?? [])) || 'No set time';
 }
 
 function ushersLine(service) {
@@ -90,7 +100,8 @@ async function add() {
             :subtitle="services?.length ? `${services.length} in all` : ''"
         />
         <p class="-mt-2 mb-5 text-ink-soft">
-            Put people in each one, and choose who marks it. Workers see only the lists they are assigned to mark.
+            Choose who marks each one. You don't have to sort people first: whoever is marked at a service is on its list from then on.
+            Workers see only the lists they are assigned to mark.
         </p>
 
         <button type="button" class="btn btn-primary" @click="openAdd()">
@@ -112,6 +123,7 @@ async function add() {
                     <RouterLink :to="`/services/${row.service.id}`" class="flex items-center gap-3 py-4 active:bg-brand-soft/60">
                         <span class="min-w-0 flex-1">
                             <span class="block text-name font-semibold">{{ row.service.name }}</span>
+                            <span class="block text-meta text-ink-soft">{{ timesLine(row.service) }}</span>
                             <span class="block text-meta text-ink-soft">{{ describe(row.service) }}</span>
                             <span
                                 v-if="!row.parts.length || row.service.ushers?.length"
@@ -126,6 +138,7 @@ async function add() {
                             <RouterLink :to="`/services/${part.id}`" class="flex items-center gap-3 py-2.5 active:bg-brand-soft/60">
                                 <span class="min-w-0 flex-1">
                                     <span class="block font-semibold">{{ part.name }}</span>
+                                    <span class="block text-meta text-ink-soft">{{ timesLine(part) }}</span>
                                     <span class="block text-meta text-ink-soft">{{ describe(part) }}</span>
                                     <span
                                         class="block text-meta"
@@ -181,8 +194,8 @@ async function add() {
                     <legend class="field-label">Who is on its list?</legend>
                     <div class="grid gap-2">
                         <button type="button" role="radio" class="option flex-col items-start gap-0.5 py-3 text-left" :aria-checked="!form.open" @click="form.open = false">
-                            <span class="font-semibold">Only the people you put in it</span>
-                            <span class="text-meta font-normal text-ink-soft">One by one, or a whole ministry at once</span>
+                            <span class="font-semibold">The people who come to it</span>
+                            <span class="text-meta font-normal text-ink-soft">Whoever is marked here, and anyone you put in it</span>
                         </button>
                         <button type="button" role="radio" class="option flex-col items-start gap-0.5 py-3 text-left" :aria-checked="form.open" @click="form.open = true">
                             <span class="font-semibold">Everyone in the church</span>

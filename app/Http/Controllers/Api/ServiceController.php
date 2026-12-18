@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Administrators set up the services and churches whose attendance is taken: their names, which
  * church a part belongs to, whether everyone is on the list, who is in each one (person by person
- * or a whole ministry), and the ushers who mark it. Online only; phones get the result on their
+ * or a whole ministry), the ushers who mark it, and its days and times. Online only; phones get the result on their
  * next sync. Who is in a service travels with each member, so adding people bumps them.
  */
 class ServiceController extends Controller
@@ -32,6 +32,7 @@ class ServiceController extends Controller
             'name' => trim($data['name']),
             'parent_id' => $data['parent_id'] ?? null,
             'open' => (bool) ($data['open'] ?? false),
+            ...self::times($data),
         ]);
         $this->syncLinks($service, $data);
         $this->touchParent($service);
@@ -50,6 +51,7 @@ class ServiceController extends Controller
                 'name' => isset($data['name']) ? trim($data['name']) : null,
                 'open' => array_key_exists('open', $data) ? (bool) $data['open'] : null,
             ], fn ($value) => $value !== null));
+            $service->fill(self::times($data));
             if (array_key_exists('parent_id', $data)) {
                 $service->parent_id = $data['parent_id'];
             }
@@ -135,9 +137,20 @@ class ServiceController extends Controller
             'ministry_ids.*' => ['integer'],
             'usher_ids' => ['sometimes', 'array'],
             'usher_ids.*' => ['integer'],
+            // When it is held. No start time means no set time: it can be marked at any time.
+            'days' => ['sometimes', 'nullable', 'array', 'max:7'],
+            'days.*' => ['integer', 'between:0,6'],
+            'starts_at' => ['nullable', 'date_format:H:i', 'required_with:ends_at'],
+            'ends_at' => ['nullable', 'date_format:H:i', 'required_with:starts_at', 'different:starts_at'],
         ], [
             'name.required' => 'Enter a name, like First service or K church.',
             'name.unique' => 'There is already one with that name.',
+            'starts_at.required_with' => 'Choose when it starts.',
+            'starts_at.date_format' => 'Choose when it starts, like 7:00am.',
+            'ends_at.required_with' => 'Choose when it ends.',
+            'ends_at.date_format' => 'Choose when it ends, like 9:30am.',
+            'ends_at.different' => 'It has to end at a different time from when it starts.',
+            'days.*' => 'Choose days from Sunday to Saturday.',
         ]);
 
         // A part belongs to a church that is not itself a part, and a church with parts can't become one.
@@ -156,6 +169,28 @@ class ServiceController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * Its days and times, when they were sent. Taking the start time away takes them all away,
+     * and days on their own mean nothing.
+     */
+    private static function times(array $data): array
+    {
+        if (! array_key_exists('starts_at', $data)) {
+            return [];
+        }
+        if (blank($data['starts_at'])) {
+            return ['days' => null, 'starts_at' => null, 'ends_at' => null];
+        }
+        $days = collect($data['days'] ?? [])->map(fn ($d) => (int) $d)->unique()->sort()->values();
+
+        return [
+            // Every day of the week is the same as any day.
+            'days' => $days->isEmpty() || $days->count() === 7 ? null : $days->implode(','),
+            'starts_at' => $data['starts_at'],
+            'ends_at' => $data['ends_at'],
+        ];
     }
 
     private function syncLinks(Service $service, array $data): void

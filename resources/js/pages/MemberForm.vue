@@ -20,8 +20,8 @@ import { areaKey, areas, normalizeDigitalAddress } from '../area-store';
 import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
 import { displayPhone, normalizePhone } from '../phone';
-import { birthValue, daysInMonth, goBack, monthName, parseBirth, todayYmd } from '../util';
-import { hasParts, serviceLabel } from '../services';
+import { birthValue, daysInMonth, goBack, joinList, monthName, parseBirth, todayYmd } from '../util';
+import { hasParts, serviceLabel, usualServices } from '../services';
 
 const props = defineProps({ id: { type: String, default: null } });
 const router = useRouter();
@@ -160,6 +160,18 @@ const serviceChoices = computed(() =>
 );
 // Through a ministry, someone is in a service already: shown ticked, and not changed here.
 const throughMinistry = (s) => (s.ministry_ids ?? []).some((id) => form.ministry_ids.includes(id));
+
+// Where an existing person usually comes, learned from the lists they were marked on: told here,
+// so whoever edits them can see it before choosing.
+const theirLists = useLiveQuery(
+    () => (props.id ? db.gatherings.where('present_ids').equals(props.id).toArray() : []),
+    () => props.id,
+);
+const learnedServices = computed(() => {
+    const usual = usualServices(theirLists.value ?? [], services.value ?? []).get(props.id);
+    if (!usual) return '';
+    return joinList(serviceChoices.value.filter((s) => usual.has(s.id) && !form.service_ids.includes(s.id) && !throughMinistry(s)).map((s) => s.label));
+});
 
 function toggleService(id) {
     const i = form.service_ids.indexOf(id);
@@ -362,7 +374,8 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                         {{ t.name }}
                     </button>
                 </div>
-                <RouterLink v-if="canEditTitles" to="/titles" class="mt-1 inline-flex min-h-11 items-center text-meta font-semibold text-brand underline underline-offset-4">
+                <RouterLink v-if="canEditTitles" to="/titles" class="btn btn-outline mt-3">
+                    <Icon name="tag" class="size-5" />
                     Add or change titles
                 </RouterLink>
             </fieldset>
@@ -585,8 +598,8 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                 <p v-else-if="scoped" class="field-hint">Their other ministries, if any, stay as they are.</p>
             </fieldset>
 
-            <fieldset v-if="serviceChoices.length">
-                <legend class="field-label">Services and churches</legend>
+            <fieldset v-if="serviceChoices.length" aria-describedby="services-hint">
+                <legend class="field-label">Service or church they come to</legend>
                 <div class="flex flex-wrap gap-2">
                     <button
                         v-for="s in serviceChoices"
@@ -602,7 +615,12 @@ const describedBy = (key) => (errors[key] ? `${key}-error` : undefined);
                         {{ s.label }}
                     </button>
                 </div>
-                <p class="field-hint">Whoever marks a list sees them on it. Choose more than one if they go to more than one.</p>
+                <p v-if="learnedServices" class="field-hint font-medium text-brand">
+                    From attendance, they come to {{ learnedServices }}.
+                </p>
+                <p id="services-hint" class="field-hint">
+                    Not sure? Leave it: the app learns it when they're marked at a service. You can change this any time, and choose more than one.
+                </p>
             </fieldset>
         </form>
 

@@ -6,6 +6,85 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 18 December 2026: service times, lists that fill themselves, and buttons instead of underlined links
+
+### Each service and church has its own time
+
+**What was wrong.** A service had no start or end time. Whoever was assigned to mark it could mark it at any hour, and
+even change a list from weeks before. Nobody could say when a list was finished.
+
+**What changed.** An administrator gives each service or church its days and times, for example First service on
+Sundays from 7:00am to 9:30am. Marking opens an hour before it starts, so people who arrive early can be marked, and
+closes when it ends. After that, the people who mark it can still see who came, but can't change it. When you tap
+Take attendance, each service says whether it's **on now**, when it **opens**, or when it **closed**. A part like
+K church uses Saved Church's times, unless you give it its own. A service with no times works as before: it can be
+marked at any time.
+
+**Keeping it open longer.** When a service runs late, or someone was missed, its list can be kept open for 1, 2 or 3
+more hours, or for the rest of the day, and again if it runs later still. Administrators can always do this. For
+anyone else, turn on the new switch **Keep attendance open longer** for them in Workers, for example the head of
+ushers. They can only do it for the services they mark. It works on their phone without internet, and the other
+phones find out when they next connect. The list shows who kept it open and until when. Administrators can change any
+list, open or closed.
+
+**Phones without internet.** Marks made during the service still count if the phone only gets internet in the
+afternoon, because the app remembers when each person was marked. A phone with the wrong time on its clock doesn't
+change that: the app checks against the server's clock.
+
+**A real-life example.** First service is on Sundays from 7:00am to 9:30am. Sister Esi starts marking at 6:30 as people
+arrive. The service runs late, so at 9:20 Brother Kwame, the head of ushers, taps **Keep open longer** and chooses
+1 more hour: everyone marking First service can carry on until 10:30. On Tuesday the pastor notices Ama wasn't marked
+although she was there. Kwame opens Sunday's list again for an hour and marks her.
+
+**What to do before Sunday.** For each service and church: Settings, Services and churches, open it, tap **Set days and
+times**, tick the day and choose when it starts and ends. Then, in Workers, turn on **Keep attendance open longer** for
+whoever should be able to keep lists open. A service you don't give times to stays as it was: it can be marked at any
+time.
+
+### You don't have to sort people into services first
+
+**What was wrong.** Each service's list (First service, Second service, K church…) only knew the people someone had
+put in it by hand. But nobody knows who goes to First service and who goes to Second, or which group every child is
+in: people choose their service, and switch. So the lists stayed empty, the markers had to search for every name, and
+"Not seen lately" couldn't notice someone who was in no service at all.
+
+**What changed.** The app now learns it from attendance. Whoever is marked at a service is on its list from the next
+time. Each list shows its own people first, then **Everyone else** in the church below them, so the very first Sunday
+works too: tap the people who came, or type the first letters of their name. Someone who moves to the other service
+drops off the old list after a few weeks. Someone who stops coming stays on it, so they're still missed.
+
+When you do know where someone belongs, you can still say so. When adding or editing a person, the form has **Service
+or church they come to**, near the bottom. Leave it empty if you're not sure, and change it any time. You can also put
+people in from the service's own page, as before. A person's page shows the services and churches they come to, and
+which of those the app learned from attendance.
+
+**"Not seen lately" now notices everyone.** Before, someone who wasn't put in any service could stop coming and never
+show up there. Now anyone who isn't on a list yet counts as expected at every service.
+
+**A real-life example.** On Sunday Sister Esi marks First service for the first time. The list is empty, so she taps
+people in "Everyone else" as they come in, or types the first letters of their name. Kofi is one of them. The next
+Sunday, Kofi is at the top of her First service list with the other regulars. In January Kofi starts coming to Second
+service: from then on he's on the Second service list too, and after a few weeks there he drops off First's. His page
+says "Second service: learned from where they were marked."
+
+**What to do.** Nothing has to be set up again, and nobody already put in a service is taken out. On each service's
+page, "Only the people put in it" is now called **The people who come to it**, and those lists now fill themselves.
+That's the right choice for First service, Second service and the Saved Church groups. Keep **Everyone in the church**
+only for services everyone is expected at.
+
+### Buttons instead of underlined links
+
+**What changed.** Some actions looked like web links: underlined purple words such as **Add family**, **See who** and
+**Set them up**. They're now proper buttons, so it's clear they can be tapped: Add family on a member's page, See who
+has no area, Set up services and churches, Add or change titles, Choose in Services and churches, See everyone on
+Home, and "Part of Saved Church" at the top of K church's page. "Last came…" on a member's page is now a row with an
+arrow that opens that day's list.
+
+**A real-life example.** Grace opens Kwame's page. He has no family linked yet. Under "No relatives linked yet" there's
+now an **Add family** button, instead of a small underlined word that was easy to miss.
+
+---
+
 ## 17 December 2026: Settings like WhatsApp, a pinned top bar, birthdays without the year, new areas from the form, and who marks each service
 
 ### Settings, laid out like WhatsApp

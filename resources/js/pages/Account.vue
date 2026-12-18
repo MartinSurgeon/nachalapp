@@ -6,6 +6,7 @@ import { auth, can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { ushersAt } from '../services';
+import { joinList } from '../util';
 
 /*
   Settings, then Account: who you are, what you're allowed to do, the services you mark, and
@@ -17,8 +18,6 @@ const initials = computed(() => {
     const words = (auth.user?.name ?? '').trim().split(/\s+/).filter(Boolean);
     return words.length > 1 ? `${words[0][0]}${words.at(-1)[0]}`.toUpperCase() : (words[0]?.[0] ?? '').toUpperCase();
 });
-
-const joinList = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 
 const roleName = computed(() => {
     if (can('manage')) return 'Administrator';
@@ -34,6 +33,7 @@ const canDo = computed(() => {
             can('add_members') && 'add new people',
             can('edit_members') && 'change their details',
             can('send_messages') && 'text them',
+            can('keep_open') && 'keep attendance open longer at the services you mark',
         ].filter(Boolean);
         return `You can look up your members and write follow-up notes${also.length ? `. You can also ${joinList(also)}` : ''}.`;
     }
@@ -42,6 +42,7 @@ const canDo = computed(() => {
         can('send_messages') && 'send texts',
         can('manage_ministries') && 'manage ministries, titles and areas',
         can('archive_members') && 'archive members',
+        can('keep_open') && 'keep attendance open longer at the services you mark',
     ].filter(Boolean);
     return `You can look people up and write follow-up notes${also.length ? `. You can also ${joinList(also)}` : ''}.`;
 });

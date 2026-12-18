@@ -125,6 +125,11 @@ export function people(count) {
     return count === 1 ? '1 person' : `${count} people`;
 }
 
+/** "First service", "First and K church" style: "A, B and C". */
+export function joinList(items) {
+    return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
 /** Alphabetical by name; titles don't count, so Rev. Kwame sorts under K. */
 export function byName(a, b) {
     return plainName(a).localeCompare(plainName(b), undefined, { sensitivity: 'base' });

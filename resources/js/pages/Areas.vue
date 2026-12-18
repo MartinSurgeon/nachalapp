@@ -221,10 +221,13 @@ function whoStays(area) {
                 </li>
             </ul>
 
-            <p v-if="rows.length && withoutArea" class="mt-4 text-ink-soft">
-                {{ withoutArea === 1 ? '1 person has' : `${withoutArea} people have` }} no area yet.
-                <RouterLink :to="{ path: '/members', query: { group: 'location' } }" class="font-semibold text-brand underline underline-offset-4">See who</RouterLink>
-            </p>
+            <div v-if="rows.length && withoutArea" class="mt-4">
+                <p class="text-ink-soft">{{ withoutArea === 1 ? '1 person has' : `${withoutArea} people have` }} no area yet.</p>
+                <RouterLink :to="{ path: '/members', query: { group: 'location' } }" class="btn btn-outline mt-3">
+                    <Icon name="members" class="size-5" />
+                    See who has no area
+                </RouterLink>
+            </div>
         </template>
 
         <Sheet :open="Boolean(step)" :title="sheetTitle" @close="close">

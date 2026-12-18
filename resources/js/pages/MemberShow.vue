@@ -21,11 +21,11 @@ import { toast } from '../toast';
 import { relativeLabel, sortLinks } from '../relatives';
 import { contactLinks, displayPhone } from '../phone';
 import { personSummary } from '../attendance-report';
-import { servicesOf } from '../services';
+import { hasParts, servicesOf, usualServices } from '../services';
 import { pendingPhotoUrl } from '../photos';
 import { titleColour, titleOf } from '../title-store';
 import { placeOf } from '../area-store';
-import { addDays, ageOn, dayAndDate, daysAgo, formatBirth, formatDate, fullName, localYmd, todayYmd } from '../util';
+import { addDays, ageOn, dayAndDate, daysAgo, formatBirth, formatDate, fullName, joinList, localYmd, todayYmd } from '../util';
 
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
@@ -42,10 +42,6 @@ const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
 const memberMinistries = computed(() =>
     (ministries.value ?? []).filter((g) => member.value?.ministry_ids?.includes(g.id)),
 );
-
-// The services and churches they're on the list of (open ones, which list everyone, left out).
-const allServices = useLiveQuery(() => db.services.toArray());
-const memberServices = computed(() => (member.value && allServices.value ? servicesOf(member.value, allServices.value) : []));
 
 // Family in the church, closest first: spouse, parents, children, siblings, then others.
 const family = useLiveQuery(
@@ -66,10 +62,28 @@ const attendance = useLiveQuery(
         const theirs = await db.gatherings.where('present_ids').equals(props.id).toArray();
         const all = [...new Map([...recent, ...theirs].map((g) => [g.id, g])).values()];
         const [self, services] = await Promise.all([db.members.get(props.id), db.services.toArray()]);
-        return personSummary(props.id, all, today, self ?? null, services);
+        // Where they usually come: from the lists they were marked on.
+        return { ...personSummary(props.id, all, today, self ?? null, services), usual: usualServices(theirs, services) };
     },
     () => props.id,
 );
+
+// The services and churches they're on the list of: chosen for them, or learned from where
+// they were marked (open ones, which list everyone, left out).
+const allServices = useLiveQuery(() => db.services.toArray());
+// Only services someone can be on the list of: not open to everyone, and not a church with parts.
+const hasOwnableServices = computed(() => (allServices.value ?? []).some((s) => !s.open && !hasParts(s, allServices.value)));
+const memberServices = computed(() =>
+    member.value && allServices.value ? servicesOf(member.value, allServices.value, attendance.value?.usual) : [],
+);
+const servicesNote = computed(() => {
+    const list = memberServices.value;
+    if (!list.length) return "It's learned when they're marked at a service.";
+    const learned = list.filter((s) => !s.chosen).map((s) => s.label);
+    if (!learned.length) return '';
+    if (learned.length === list.length) return 'Learned from where they were marked.';
+    return `${joinList(learned)}: learned from where they were marked.`;
+});
 
 const place = computed(() => placeOf(member.value));
 
@@ -300,12 +314,19 @@ async function remove() {
                 <div class="fact">
                     <dt>Attendance</dt>
                     <dd v-if="attendance?.lastSeen">
-                        <RouterLink :to="`/attendance/${attendance.lastSeen.id}`" class="underline decoration-line underline-offset-4">
-                            Last came {{ dayAndDate(attendance.lastSeen.held_on) }}
+                        <!-- The whole value opens that day's list, like a row in Settings. -->
+                        <RouterLink
+                            :to="`/attendance/${attendance.lastSeen.id}`"
+                            class="-mx-2 -my-1.5 flex min-h-11 items-center gap-2 rounded-xl px-2 py-1.5 active:bg-brand-soft/60"
+                        >
+                            <span class="min-w-0 flex-1">
+                                <span class="block">Last came {{ dayAndDate(attendance.lastSeen.held_on) }}</span>
+                                <span class="block text-meta text-ink-soft">
+                                    {{ daysAgo(attendance.lastSeen.held_on) }}<template v-if="attendance.of">, came on {{ attendance.came }} of the last {{ attendance.of }} service days</template>
+                                </span>
+                            </span>
+                            <Icon name="chevron" class="size-5 shrink-0 text-ink-soft" />
                         </RouterLink>
-                        <span class="block text-meta text-ink-soft">
-                            {{ daysAgo(attendance.lastSeen.held_on) }}<template v-if="attendance.of">, came on {{ attendance.came }} of the last {{ attendance.of }} service days</template>
-                        </span>
                     </dd>
                     <dd v-else class="text-ink-soft">No attendance recorded yet</dd>
                 </div>
@@ -325,13 +346,14 @@ async function remove() {
                         </span>
                     </dd>
                 </div>
-                <div v-if="allServices?.length" class="fact">
+                <div v-if="hasOwnableServices" class="fact">
                     <dt>Services and churches</dt>
                     <dd>
-                        <span v-if="!memberServices.length" class="text-ink-soft">Not put in one yet</span>
+                        <span v-if="!memberServices.length" class="text-ink-soft">Not known yet</span>
                         <span v-else class="flex flex-wrap gap-2">
                             <span v-for="s in memberServices" :key="s.id" class="chip">{{ s.label }}</span>
                         </span>
+                        <span v-if="servicesNote" class="mt-1.5 block text-meta text-ink-soft">{{ servicesNote }}</span>
                     </dd>
                 </div>
             </dl>
@@ -350,10 +372,13 @@ async function remove() {
                         </RouterLink>
                     </li>
                 </ul>
-                <p v-else-if="family" class="mt-2 text-ink-soft">
-                    No relatives linked yet.
-                    <RouterLink v-if="canEdit" :to="`/members/${id}/edit`" class="font-semibold text-brand underline underline-offset-4">Add family</RouterLink>
-                </p>
+                <template v-else-if="family">
+                    <p class="mt-2 text-ink-soft">No relatives linked yet.</p>
+                    <RouterLink v-if="canEdit" :to="`/members/${id}/edit`" class="btn btn-outline mt-3">
+                        <Icon name="family" class="size-5" />
+                        Add family
+                    </RouterLink>
+                </template>
             </section>
 
             <FollowUps :member="member" @write="writeNote" @edit="editNote" @remove="removingNote = $event" />
