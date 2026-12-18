@@ -6,6 +6,7 @@ import Logo from '../components/Logo.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PersonName from '../components/PersonName.vue';
 import NotSeenCard from '../components/NotSeenCard.vue';
+import OnNowCard from '../components/OnNowCard.vue';
 import SyncBadge from '../components/SyncBadge.vue';
 import { notSeenLately } from '../attendance-report';
 import { can } from '../auth';
@@ -85,6 +86,9 @@ const recent = computed(() =>
             </div>
             <SyncBadge />
         </header>
+
+        <!-- A service this person marks that's on now comes first: it's what they're here to do. -->
+        <OnNowCard class="mb-8" />
 
         <template v-if="members !== undefined">
             <p class="max-w-[22ch] text-[1.875rem] leading-[1.15] font-medium">
