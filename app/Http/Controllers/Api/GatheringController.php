@@ -8,9 +8,11 @@ use App\Models\Member;
 use App\Models\Ministry;
 use App\Models\Service;
 use App\Models\User;
+use App\Support\PhoneClock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -27,6 +29,11 @@ use Illuminate\Validation\ValidationException;
  * already shown that someone else marked the person, so a mistaken tap and undo on a phone
  * that hasn't caught up can't remove another usher's mark. Each phone sends its own visitor
  * count, and the list's count is their sum.
+ *
+ * A service with set times can be marked from an hour before it starts until it ends. After
+ * that, administrators and people allowed to keep lists open can keep it open longer. Phones
+ * say when each tap happened, so marks made during the service count even if they upload later;
+ * marks made after it closed are left out, and the reply says how many ("late").
  */
 class GatheringController extends Controller
 {
@@ -49,6 +56,14 @@ class GatheringController extends Controller
             'marks.*.present' => ['required', 'boolean'],
             // Set when removing a mark the phone showed as someone else's.
             'marks.*.theirs' => ['nullable', 'boolean'],
+            // When things happened, by the phone's clock, and when it sent them (see PhoneClock).
+            'sent_at' => ['nullable', 'date'],
+            'started_at' => ['nullable', 'date'],
+            'marks.*.at' => ['nullable', 'date'],
+            'visitors_at' => ['nullable', 'date'],
+            // Keeping the list open after its service's end time: until when, and when that was chosen.
+            'keep_open_until' => ['nullable', 'date'],
+            'keep_open_at' => ['nullable', 'date'],
         ], [
             'held_on.before_or_equal' => 'Attendance can\'t be taken for a future date.',
         ]);
@@ -88,7 +103,19 @@ class GatheringController extends Controller
 
         self::authorizeMarking($user, $service, $ministryId);
 
-        $gathering = DB::transaction(function () use ($data, $gathering, $id, $detailsSent, $user, $service, $ministryId) {
+        // Only a service with set times is held to them, and administrators never are.
+        $clock = PhoneClock::from($data['sent_at'] ?? null);
+        $timed = $service !== null && ! $user->isAdmin() && $clock->knowsTimes() && $service->schedule() !== null;
+        $keepOpen = filled($data['keep_open_until'] ?? null) && self::canKeepOpen($user, $service);
+
+        // A list can be started only while its service is open for marking, or by someone keeping it open.
+        if ($created && $timed && ! $keepOpen && filled($data['started_at'] ?? null)
+            && ! $service->isOnAt($data['held_on'], $clock->happened($data['started_at']))) {
+            abort(403, self::notOpenMessage($service));
+        }
+
+        $late = 0;
+        $gathering = DB::transaction(function () use ($data, $gathering, $id, $detailsSent, $user, $service, $ministryId, $clock, $timed, $keepOpen, &$late) {
             if ($gathering === null) {
                 $gathering = new Gathering;
                 $gathering->id = $id;
@@ -108,12 +135,33 @@ class GatheringController extends Controller
                 ]);
             }
 
+            if ($keepOpen) {
+                self::keepOpen($gathering, $user, $clock, $data);
+            }
+
             $gathering->updated_by = $user->id;
             $gathering->updated_at = now();
             $gathering->save();
 
+            // Marks and visitors from after the list closed don't count. Ones queued by the app
+            // before services had set times say nothing about when, and aren't checked.
+            $marks = $data['marks'] ?? [];
+            if ($timed) {
+                $marks = array_values(array_filter($marks, function (array $mark) use ($gathering, $clock, &$late) {
+                    if (blank($mark['at'] ?? null) || $gathering->isOpenAt($clock->happened($mark['at']))) {
+                        return true;
+                    }
+                    $late++;
+
+                    return false;
+                }));
+                if (filled($data['visitors_at'] ?? null) && ! $gathering->isOpenAt($clock->happened($data['visitors_at']))) {
+                    unset($data['visitors_mine'], $data['visitor_count']);
+                }
+            }
+
             self::saveVisitors($gathering, $user, $data);
-            self::saveMarks($gathering, $user, $data['marks'] ?? []);
+            self::saveMarks($gathering, $user, $marks, $clock);
 
             return $gathering;
         });
@@ -121,9 +169,47 @@ class GatheringController extends Controller
         $visible = $user->visibleMemberSet();
 
         return response()->json(
-            ['gathering' => Gathering::syncArrays(collect([$gathering->fresh()]), $visible)->first()],
+            [
+                'gathering' => Gathering::syncArrays(collect([$gathering->fresh()]), $visible)->first(),
+                // How many marks came after it closed, so the phone can say they weren't saved.
+                ...($late ? ['late' => $late] : []),
+            ],
             $created ? 201 : 200,
         );
+    }
+
+    /** Administrators, and people allowed to keep lists open for the services they mark. */
+    private static function canKeepOpen(User $user, ?Service $service): bool
+    {
+        if (! $service) {
+            return false;
+        }
+
+        return $user->isAdmin() || ($user->hasPermission('keep_open') && $service->canBeMarkedBy($user));
+    }
+
+    /**
+     * Keep the list open until the time chosen, by at most a day from now. The latest choice
+     * wins, so a choice that was made earlier but uploads later can't undo a newer one.
+     */
+    private static function keepOpen(Gathering $gathering, User $user, PhoneClock $clock, array $data): void
+    {
+        $until = $clock->shift($data['keep_open_until']) ?? Carbon::parse($data['keep_open_until']);
+        $chosenAt = $clock->happened($data['keep_open_at'] ?? null);
+        if ($gathering->opened_at && $chosenAt->lt($gathering->opened_at)) {
+            return;
+        }
+        $gathering->open_until = $until->min(now()->addDay());
+        $gathering->opened_by = $user->id;
+        $gathering->opened_at = $chosenAt;
+    }
+
+    private static function notOpenMessage(Service $service): string
+    {
+        $before = (int) config('nachal.marking_opens_before');
+        $when = $before === 60 ? 'an hour' : "{$before} minutes";
+
+        return "{$service->name} wasn't open for marking then: it opens {$when} before it starts and closes when it ends. An administrator can keep it open longer.";
     }
 
     public function destroy(string $id): Response
@@ -204,7 +290,8 @@ class GatheringController extends Controller
         $gathering->save();
     }
 
-    private static function saveMarks(Gathering $gathering, User $user, array $marks): void
+    /** The marks, each remembering who made it and when it was made (by the phone's clock, put right). */
+    private static function saveMarks(Gathering $gathering, User $user, array $marks, PhoneClock $clock): void
     {
         // A leader marks only their own members; anyone else's marks stay as they were.
         $marks = collect($marks)->keyBy('member_id')->filter(fn ($mark, $memberId) => $user->canSeeMember($memberId));
@@ -226,14 +313,13 @@ class GatheringController extends Controller
         if ($present->isNotEmpty()) {
             // Ignore anyone deleted from the directory while the phone was offline.
             // Someone already marked keeps the first usher's mark.
-            $now = now();
             $known = Member::whereIn('id', $present)->pluck('id');
             DB::table('gathering_member')->insertOrIgnore(
                 $known->map(fn ($memberId) => [
                     'gathering_id' => $gathering->id,
                     'member_id' => $memberId,
                     'marked_by' => $user->id,
-                    'marked_at' => $now,
+                    'marked_at' => $clock->happened($marks[$memberId]['at'] ?? null),
                 ])->all(),
             );
         }

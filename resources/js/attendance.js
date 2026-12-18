@@ -48,29 +48,44 @@ function detailsOf(gathering) {
         held_on: gathering.held_on,
         ministry_id: gathering.ministry_id ?? null,
         service_id: gathering.service_id ?? null,
+        // When it was started here, so a list started during a service still counts if it uploads later.
+        started_at: gathering.created_at,
     };
 }
 
 /**
  * Add to this list's queued change: the details (when started here), this phone's own visitor
- * count (only when changed here) and the marks made here.
+ * count (only when changed here), the marks made here, and keeping it open longer (when chosen
+ * here). Each mark and the visitor count say when they were made: a service with set times
+ * counts only what was done while it was open.
  */
-async function queue(id, { details = null, visitorsMine = null, marks = {} }) {
+async function queue(id, { details = null, visitorsMine = null, marks = {}, keepOpen = null }) {
     const earlier = await db.outbox
         .where('gathering_id')
         .equals(id)
         .filter((op) => op.type === 'gathering')
         .toArray();
-    const merged = { details: null, visitors: null, visitors_mine: null, marks: {} };
+    const merged = { details: null, visitors: null, visitors_mine: null, visitors_at: null, marks: {}, times: {}, keep_open: null };
     for (const op of earlier) {
         if (op.details) merged.details = op.details;
         if (op.visitors !== null && op.visitors !== undefined) merged.visitors = op.visitors;
-        if (op.visitors_mine !== null && op.visitors_mine !== undefined) merged.visitors_mine = op.visitors_mine;
+        if (op.visitors_mine !== null && op.visitors_mine !== undefined) {
+            merged.visitors_mine = op.visitors_mine;
+            merged.visitors_at = op.visitors_at ?? null;
+        }
         Object.assign(merged.marks, op.marks);
+        Object.assign(merged.times, op.times ?? {});
+        if (op.keep_open) merged.keep_open = op.keep_open;
     }
+    const now = new Date().toISOString();
     if (details) merged.details = details;
-    if (visitorsMine !== null) merged.visitors_mine = visitorsMine;
+    if (visitorsMine !== null) {
+        merged.visitors_mine = visitorsMine;
+        merged.visitors_at = now;
+    }
     Object.assign(merged.marks, marks);
+    for (const memberId of Object.keys(marks)) merged.times[memberId] = now;
+    if (keepOpen) merged.keep_open = keepOpen;
 
     await db.outbox.bulkDelete(earlier.map((op) => op.seq));
     await db.outbox.add({
@@ -79,8 +94,11 @@ async function queue(id, { details = null, visitorsMine = null, marks = {} }) {
         details: merged.details,
         visitors: merged.visitors,
         visitors_mine: merged.visitors_mine,
+        visitors_at: merged.visitors_at,
         marks: merged.marks,
-        queued_at: new Date().toISOString(),
+        times: merged.times,
+        keep_open: merged.keep_open,
+        queued_at: now,
     });
 }
 
@@ -89,17 +107,27 @@ export function listId({ title, held_on, service_id = null }) {
     return gatheringId(service_id ? `service:${service_id}` : title, held_on);
 }
 
-/** Open the list for a service, starting it if no one has yet. Returns its id. */
-export async function startGathering({ title, held_on, ministry_id = null, service_id = null }) {
+/**
+ * Open the list for a service, starting it if no one has yet. Returns its id.
+ * keepOpenUntil (a Date) also keeps it open until then: for someone allowed to, when it has closed.
+ */
+export async function startGathering({ title, held_on, ministry_id = null, service_id = null, keepOpenUntil = null }) {
     const id = listId({ title, held_on, service_id });
+    // Started and kept open in one queued change, so the server never sees one without the other.
+    const chosen = keepOpenUntil ? { until: keepOpenUntil.toISOString(), at: new Date().toISOString() } : null;
+    let existed = false;
     await db.transaction('rw', db.gatherings, db.outbox, async () => {
-        if (await db.gatherings.get(id)) return;
+        if (await db.gatherings.get(id)) {
+            existed = true;
+            return;
+        }
         const gathering = {
             id,
             title: title.trim(),
             held_on,
             ministry_id,
             service_id,
+            kept_open: chosen ? keptOpenBy(chosen) : null,
             visitor_count: 0,
             visitor_counts: {},
             present_ids: [],
@@ -111,10 +139,30 @@ export async function startGathering({ title, held_on, ministry_id = null, servi
             _pending: true,
         };
         await db.gatherings.put(gathering);
-        await queue(id, { details: detailsOf(gathering) });
+        await queue(id, { details: detailsOf(gathering), keepOpen: chosen });
     });
+    if (existed && keepOpenUntil) await keepOpen(id, keepOpenUntil);
     requestSync();
     return id;
+}
+
+/** How this phone shows a list it kept open, until the server's copy comes back. */
+function keptOpenBy(chosen) {
+    return { until: chosen.until, by: auth.user?.id ?? null, name: auth.user?.name ?? null, at: chosen.at };
+}
+
+/**
+ * Keep a list open for marking until this time (a Date), after its service's end time. On this
+ * phone at once, even offline; the server checks that this person may, and the latest choice wins.
+ */
+export async function keepOpen(id, until) {
+    const chosen = { until: until.toISOString(), at: new Date().toISOString() };
+    await db.transaction('rw', db.gatherings, db.outbox, async () => {
+        if (!(await db.gatherings.get(id))) return;
+        await db.gatherings.update(id, { kept_open: keptOpenBy(chosen), _pending: true });
+        await queue(id, { keepOpen: chosen });
+    });
+    requestSync();
 }
 
 /** Who marked someone, as this phone knows it: { by (user id or null), at, name }. */

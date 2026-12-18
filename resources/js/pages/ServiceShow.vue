@@ -15,9 +15,13 @@ import { toast } from '../toast';
 import { listWorkers } from '../workers';
 import { byName, people } from '../util';
 import { placeOf } from '../area-store';
+import { useOptions } from '../options';
+import { DAYS, beforeWords, clockTime, opensAt, scheduleLabel, scheduleOf } from '../service-times';
 
 /*
-  One service or church: who is on its list and who marks it. Online only, like ministries.
+  One service or church: when it is held, who is on its list and who marks it. Online only, like ministries.
+  - When: its days and times. Marking opens an hour before it starts and closes when it ends; with
+    no set time it can be marked at any time. A part without times of its own uses its church's.
   - Who is on its list: everyone, or the people who come to it. Those are learned from attendance
     (nobody has to be sorted first), plus anyone put in by hand, one by one or a whole ministry.
   - A church with parts (Saved Church) has no list of its own: each part has one.
@@ -68,9 +72,69 @@ async function run(action, fallback) {
     }
 }
 
+// When it is held
+
+const options = useOptions();
+const opensBefore = computed(() => options.value.marking_opens_before ?? 60);
+const schedule = computed(() => (service.value ? scheduleOf(service.value, services.value ?? []) : null));
+/** "9:30am", or "5:00am the next morning" for one that ends after midnight. */
+const closesAt = (s) => `${clockTime(s.ends)}${s.ends <= s.starts ? ' the next morning' : ''}`;
+
+const timing = ref(false);
+const times = ref({ days: [], starts: '', ends: '' });
+const timesError = ref('');
+
+function openTimes() {
+    const s = schedule.value;
+    // Most services are on Sundays, so a new one starts with Sunday ticked.
+    times.value = s ? { days: [...s.days], starts: s.starts, ends: s.ends } : { days: [0], starts: '', ends: '' };
+    timesError.value = '';
+    error.value = '';
+    timing.value = true;
+}
+
+function toggleDay(day) {
+    const days = times.value.days;
+    times.value.days = days.includes(day) ? days.filter((d) => d !== day) : [...days, day].sort((a, b) => a - b);
+}
+
+// What the chosen times mean, said back while choosing.
+const timesHint = computed(() => {
+    const { starts, ends } = times.value;
+    if (!starts || !ends) return `Marking opens ${beforeWords(opensBefore.value)} before it starts and closes when it ends.`;
+    if (starts === ends) return '';
+    return `Marking opens at ${opensAt({ days: [], starts, ends }, opensBefore.value)} and closes at ${closesAt({ starts, ends })}.`;
+});
+
+async function saveTimes() {
+    timesError.value = '';
+    const { days, starts, ends } = times.value;
+    if (!starts) timesError.value = 'Choose when it starts.';
+    else if (!ends) timesError.value = 'Choose when it ends.';
+    else if (starts === ends) timesError.value = 'It has to end at a different time from when it starts.';
+    if (timesError.value) return;
+    const done = await run(() => updateService(serviceId.value, { days, starts_at: starts, ends_at: ends }), "The times didn't save. Try again in a moment.");
+    if (done) {
+        timing.value = false;
+        toast(`${service.value.name}: ${scheduleLabel({ days, starts, ends })}`);
+    } else {
+        timesError.value = error.value;
+    }
+}
+
+async function clearTimes() {
+    const done = await run(() => updateService(serviceId.value, { starts_at: null }), "That didn't save. Try again in a moment.");
+    if (done) {
+        timing.value = false;
+        toast(parent.value?.starts_at ? `${service.value.name} uses ${parent.value.name}'s times again` : `${service.value.name} can be marked at any time`);
+    } else {
+        timesError.value = error.value;
+    }
+}
+
 // Who is on its list
 
-const setOpen = (open) => run(() => updateService(serviceId.value, { open }), "That didn't save. Try again in a moment.");
+const setOpen =(open) => run(() => updateService(serviceId.value, { open }), "That didn't save. Try again in a moment.");
 
 function toggleMinistry(id) {
     const now = service.value.ministry_ids ?? [];
@@ -238,7 +302,29 @@ async function remove() {
                     : service.open ? 'Everyone in the church is on its list' : `${people(onList.length)} on its list` }}
             </p>
 
-            <p v-if="error && !editing && !picking && !addingPart" class="mt-4 rounded-xl bg-marigold-soft px-4 py-3 text-umber" role="alert">{{ error }}</p>
+            <p v-if="error && !editing && !picking && !addingPart && !timing" class="mt-4 rounded-xl bg-marigold-soft px-4 py-3 text-umber" role="alert">{{ error }}</p>
+
+            <!-- When it's held -->
+            <section class="mt-8" aria-labelledby="times-heading">
+                <h2 id="times-heading" class="border-b border-line pb-1 text-name font-bold">When it's held</h2>
+                <template v-if="schedule">
+                    <p class="mt-3 font-semibold">{{ scheduleLabel(schedule) }}</p>
+                    <p class="text-meta text-ink-soft">
+                        <template v-if="schedule.from">Same as {{ schedule.from.name }}. </template>
+                        Marking opens at {{ opensAt(schedule, opensBefore) }} and closes at {{ closesAt(schedule) }}. Administrators, and anyone
+                        allowed to keep attendance open longer, can keep it open after that.
+                    </p>
+                    <p v-if="parts.length" class="mt-1 text-meta text-ink-soft">Its parts use these times, unless you give one its own.</p>
+                </template>
+                <p v-else class="mt-3 text-ink-soft">
+                    No set time, so the people who mark it can mark it at any time. Give it days and times, and marking opens
+                    {{ beforeWords(opensBefore) }} before it starts and closes when it ends.
+                </p>
+                <button type="button" class="btn btn-outline mt-3" :disabled="busy" @click="openTimes">
+                    <Icon name="clock" class="size-5" />
+                    {{ !schedule ? 'Set days and times' : schedule.from ? 'Give it its own times' : 'Change days and times' }}
+                </button>
+            </section>
 
             <!-- A church with parts -->
             <section v-if="parts.length || canHaveParts" class="mt-8" aria-labelledby="parts-heading">
@@ -375,6 +461,49 @@ async function remove() {
                 </div>
             </section>
         </template>
+
+        <!-- Days and times -->
+        <Sheet :open="timing" :title="`When ${service?.name ?? ''} is held`" @close="timing = false">
+            <form class="-mx-6 mt-4 max-h-[68dvh] overflow-y-auto px-6 pb-1" novalidate @submit.prevent="saveTimes">
+                <fieldset>
+                    <legend class="field-label">Days</legend>
+                    <div class="flex flex-wrap gap-2">
+                        <button
+                            v-for="(day, i) in DAYS"
+                            :key="day"
+                            type="button"
+                            role="checkbox"
+                            class="chip"
+                            :aria-checked="times.days.includes(i)"
+                            @click="toggleDay(i)"
+                        >
+                            <Icon v-if="times.days.includes(i)" name="check" class="-ml-1 mr-1 size-4" />
+                            {{ day }}
+                        </button>
+                    </div>
+                    <p class="field-hint">Leave them all off if it can be on any day.</p>
+                </fieldset>
+                <div class="mt-5 grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="service-starts" class="field-label">Starts</label>
+                        <input id="service-starts" v-model="times.starts" type="time" class="field-input" :aria-invalid="Boolean(timesError && !times.starts)" />
+                    </div>
+                    <div>
+                        <label for="service-ends" class="field-label">Ends</label>
+                        <input id="service-ends" v-model="times.ends" type="time" class="field-input" :aria-invalid="Boolean(timesError && times.starts && (!times.ends || times.ends === times.starts))" />
+                    </div>
+                </div>
+                <p v-if="timesError" class="field-error" role="alert">{{ timesError }}</p>
+                <p v-else-if="timesHint" class="field-hint">{{ timesHint }}</p>
+                <div class="mt-6 grid gap-3">
+                    <button type="submit" class="btn btn-primary" :disabled="busy">Save days and times</button>
+                    <button v-if="service?.starts_at" type="button" class="btn btn-outline" :disabled="busy" @click="clearTimes">
+                        {{ parent?.starts_at ? `Use ${parent.name}'s times` : 'Remove the times' }}
+                    </button>
+                    <button type="button" class="btn btn-quiet" @click="timing = false">Cancel</button>
+                </div>
+            </form>
+        </Sheet>
 
         <!-- Adding people -->
         <Sheet :open="picking" :title="`Add people to ${service?.name ?? ''}`" @close="picking = false">

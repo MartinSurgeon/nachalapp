@@ -6,7 +6,40 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
-## 18 December 2026: service lists that fill themselves, and buttons instead of underlined links
+## 18 December 2026: service times, lists that fill themselves, and buttons instead of underlined links
+
+### Each service and church has its own time
+
+**What was wrong.** A service had no start or end time. Whoever was assigned to mark it could mark it at any hour, and
+even change a list from weeks before. Nobody could say when a list was finished.
+
+**What changed.** An administrator gives each service or church its days and times, for example First service on
+Sundays from 7:00am to 9:30am. Marking opens an hour before it starts, so people who arrive early can be marked, and
+closes when it ends. After that, the people who mark it can still see who came, but can't change it. When you tap
+Take attendance, each service says whether it's **on now**, when it **opens**, or when it **closed**. A part like
+K church uses Saved Church's times, unless you give it its own. A service with no times works as before: it can be
+marked at any time.
+
+**Keeping it open longer.** When a service runs late, or someone was missed, its list can be kept open for 1, 2 or 3
+more hours, or for the rest of the day, and again if it runs later still. Administrators can always do this. For
+anyone else, turn on the new switch **Keep attendance open longer** for them in Workers, for example the head of
+ushers. They can only do it for the services they mark. It works on their phone without internet, and the other
+phones find out when they next connect. The list shows who kept it open and until when. Administrators can change any
+list, open or closed.
+
+**Phones without internet.** Marks made during the service still count if the phone only gets internet in the
+afternoon, because the app remembers when each person was marked. A phone with the wrong time on its clock doesn't
+change that: the app checks against the server's clock.
+
+**A real-life example.** First service is on Sundays from 7:00am to 9:30am. Sister Esi starts marking at 6:30 as people
+arrive. The service runs late, so at 9:20 Brother Kwame, the head of ushers, taps **Keep open longer** and chooses
+1 more hour: everyone marking First service can carry on until 10:30. On Tuesday the pastor notices Ama wasn't marked
+although she was there. Kwame opens Sunday's list again for an hour and marks her.
+
+**What to do before Sunday.** For each service and church: Settings, Services and churches, open it, tap **Set days and
+times**, tick the day and choose when it starts and ends. Then, in Workers, turn on **Keep attendance open longer** for
+whoever should be able to keep lists open. A service you don't give times to stays as it was: it can be marked at any
+time.
 
 ### You don't have to sort people into services first
 

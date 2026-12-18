@@ -9,6 +9,7 @@ import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
 import { byServiceName, createService, isIn, partsOf, usualServices } from '../services';
+import { scheduleLabel, scheduleOf } from '../service-times';
 import { syncState } from '../sync';
 import { people } from '../util';
 
@@ -32,6 +33,11 @@ function describe(service) {
     if (service.open) return 'Everyone in the church';
     const count = (members.value ?? []).filter((m) => isIn(m, service, usual.value)).length;
     return count ? people(count) : 'No one yet: it fills as people are marked';
+}
+
+/** "Sundays, 7:00am to 9:30am" (a part without its own times shows its church's), or "No set time". */
+function timesLine(service) {
+    return scheduleLabel(scheduleOf(service, services.value ?? [])) || 'No set time';
 }
 
 function ushersLine(service) {
@@ -117,6 +123,7 @@ async function add() {
                     <RouterLink :to="`/services/${row.service.id}`" class="flex items-center gap-3 py-4 active:bg-brand-soft/60">
                         <span class="min-w-0 flex-1">
                             <span class="block text-name font-semibold">{{ row.service.name }}</span>
+                            <span class="block text-meta text-ink-soft">{{ timesLine(row.service) }}</span>
                             <span class="block text-meta text-ink-soft">{{ describe(row.service) }}</span>
                             <span
                                 v-if="!row.parts.length || row.service.ushers?.length"
@@ -131,6 +138,7 @@ async function add() {
                             <RouterLink :to="`/services/${part.id}`" class="flex items-center gap-3 py-2.5 active:bg-brand-soft/60">
                                 <span class="min-w-0 flex-1">
                                     <span class="block font-semibold">{{ part.name }}</span>
+                                    <span class="block text-meta text-ink-soft">{{ timesLine(part) }}</span>
                                     <span class="block text-meta text-ink-soft">{{ describe(part) }}</span>
                                     <span
                                         class="block text-meta"

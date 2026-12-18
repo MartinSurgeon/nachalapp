@@ -13,6 +13,8 @@ import { requestSync } from './sync';
   list of its own: each part has one, and the church shows them together.
 
   Who marks it: administrators, its ushers, and the ushers of the church it is part of.
+  When: at any time, or, once it has days and times, from an hour before it starts until it ends,
+  unless someone allowed keeps it open longer (service-times.js).
 */
 
 export {
@@ -37,6 +39,16 @@ export function canMarkService(service, services, user = auth.user) {
     if (ushers(service)) return true;
     const parent = service.parent_id ? services.find((s) => s.id === service.parent_id) : null;
     return ushers(parent);
+}
+
+/**
+ * Whether the signed-in person may keep this service's lists open after their end time:
+ * administrators, and people allowed to ("Keep attendance open longer") who mark it.
+ */
+export function canKeepOpen(service, services, user = auth.user) {
+    if (!service || !user) return false;
+    if (can('manage')) return true;
+    return can('keep_open') && canMarkService(service, services, user);
 }
 
 /**

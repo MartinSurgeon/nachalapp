@@ -76,12 +76,14 @@ const DOES = {
         send_messages: 'sends texts',
         manage_ministries: 'manages ministries, titles and areas',
         archive_members: 'archives members',
+        keep_open: 'keeps attendance open longer',
     },
     leader: {
         take_attendance: 'takes attendance at their meetings',
         edit_members: "changes their members' details",
         add_members: 'adds new people',
         send_messages: 'texts their members',
+        keep_open: 'keeps attendance open longer',
     },
 };
 

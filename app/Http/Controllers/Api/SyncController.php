@@ -142,6 +142,8 @@ class SyncController extends Controller
                 'roles' => config('nachal.roles'),
                 'phone_country_code' => (string) config('nachal.phone_country_code'),
                 'missing_after_weeks' => config('nachal.missing_after_weeks'),
+                // Minutes before a service's start time that marking opens.
+                'marking_opens_before' => (int) config('nachal.marking_opens_before'),
                 'missed_text' => config('nachal.missed_text'),
                 'archive_reasons' => config('nachal.archive_reasons'),
                 'note_reasons' => config('nachal.note_reasons'),

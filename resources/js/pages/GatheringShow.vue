@@ -2,16 +2,20 @@
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
+import KeepOpenSheet from '../components/KeepOpenSheet.vue';
 import ScrollRow from '../components/ScrollRow.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PersonName from '../components/PersonName.vue';
 import Sheet from '../components/Sheet.vue';
 import TopBar from '../components/TopBar.vue';
 import { auth, can } from '../auth';
-import { changeVisitors, deleteGathering, markOf, togglePresent } from '../attendance';
+import { changeVisitors, deleteGathering, keepOpen, markOf, togglePresent } from '../attendance';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
-import { canMarkGathering, isIn, serviceLabel, usualServices } from '../services';
+import { useNow } from '../now';
+import { useOptions } from '../options';
+import { canKeepOpen, canMarkGathering, isIn, serviceLabel, usualServices } from '../services';
+import { atWhen, markingState, whenLabel } from '../service-times';
 import { toast } from '../toast';
 import { byName, dayAndDate } from '../util';
 import { placeOf } from '../area-store';
@@ -126,15 +130,52 @@ function markedLine(m) {
     return `Marked by ${who}${mark.at ? ` at ${timeOf(mark.at)}` : ''}`;
 }
 
+const canManage = computed(() => can('manage'));
+
+// When it can be marked. A service with set times opens an hour before it starts and closes
+// when it ends, unless someone allowed keeps it open longer. Administrators can always mark.
+const now = useNow();
+const options = useOptions();
+const timeState = computed(() =>
+    gathering.value && service.value
+        ? markingState(service.value, services.value ?? [], gathering.value.held_on, now.value, gathering.value.kept_open, options.value.marking_opens_before ?? 60)
+        : { timed: false, open: true },
+);
+const canTap = computed(() => canMark.value && (canManage.value || timeState.value.open));
+const keeper = computed(() => Boolean(service.value && canKeepOpen(service.value, services.value ?? [])));
+
+/** "Open for marking until 9:30am", "Kept open for marking until 10:30am by Kwame", "Closed for marking at 9:30am". */
+const timeLine = computed(() => {
+    const s = timeState.value;
+    if (!s.timed) return '';
+    if (s.open && s.kept) {
+        const kept = gathering.value.kept_open ?? {};
+        const by = kept.by && kept.by === auth.user?.id ? 'you' : (kept.name ?? '').split(' ')[0];
+        return `Kept open for marking until ${whenLabel(s.until, now.value)}${by ? ` by ${by}` : ''}`;
+    }
+    if (s.open) return `Open for marking until ${whenLabel(s.until, now.value)}`;
+    if (s.opens) return `Opens for marking ${atWhen(s.opens, now.value)}`;
+    if (s.closed) return `Closed for marking ${atWhen(s.closed, now.value)}`;
+    return `Closed for marking: ${service.value.name} isn't held on this day`;
+});
+// Someone assigned to mark it, while it is closed to them.
+const closedToMe = computed(() => canMark.value && !canTap.value);
+
+const keepingOpen = ref(false);
+
+async function chooseKeepOpen(until) {
+    keepingOpen.value = false;
+    await keepOpen(props.id, until);
+    toast(`${service.value.name} is open for marking until ${whenLabel(until, new Date())}`);
+}
+
 function toggle(member) {
-    if (canMark.value) togglePresent(props.id, member.id);
+    if (canTap.value) togglePresent(props.id, member.id);
 }
 
 function countVisitor(by) {
-    if (canMark.value) changeVisitors(props.id, by);
+    if (canTap.value) changeVisitors(props.id, by);
 }
-
-const canManage = computed(() => can('manage'));
 const confirming = ref(false);
 
 async function remove() {
@@ -161,6 +202,34 @@ async function remove() {
             <h1 class="text-title font-bold tracking-tight" :class="parentName ? '' : 'mt-2'">{{ service?.name ?? gathering.title }}</h1>
             <p class="mt-1 text-ink-soft">{{ dayAndDate(gathering.held_on) }}</p>
 
+            <!-- When it can be marked, for a service with set times -->
+            <div v-if="timeState.timed" class="mt-2 flex flex-wrap items-center gap-x-2">
+                <p class="flex min-h-11 items-center gap-1.5 text-meta font-semibold" :class="timeState.open ? 'text-brand' : 'text-umber'">
+                    <Icon name="clock" class="size-4 shrink-0" />
+                    {{ timeLine }}
+                </p>
+                <button v-if="keeper && !closedToMe" type="button" class="btn btn-quiet -ml-1 px-2 text-meta" @click="keepingOpen = true">
+                    {{ timeState.open ? 'Keep open longer' : timeState.opens ? 'Open it now' : 'Open it again' }}
+                </button>
+            </div>
+            <p v-if="timeState.timed && !timeState.open && canManage" class="text-meta text-ink-soft">
+                As an administrator, you can still change it. Open it again to let the people who mark it carry on.
+            </p>
+            <div v-if="closedToMe" class="mt-3 rounded-xl bg-marigold-soft px-4 py-3 text-umber" role="status">
+                <p>
+                    {{ timeState.opens
+                        ? `You can start marking ${atWhen(timeState.opens, now)}.`
+                        : 'Marking is closed. You can still see who came.' }}
+                    <template v-if="!keeper">
+                        {{ timeState.opens ? 'An administrator can open it earlier.' : 'If someone was missed, an administrator can open it again.' }}
+                    </template>
+                </p>
+                <button v-if="keeper" type="button" class="btn btn-outline mt-3 border-umber/40 text-umber" @click="keepingOpen = true">
+                    <Icon name="clock" class="size-5" />
+                    {{ timeState.opens ? 'Open it now' : 'Open it again' }}
+                </button>
+            </div>
+
             <div class="mt-5 grid grid-cols-2 gap-3">
                 <div class="rounded-2xl bg-brand px-4 py-3.5 text-on-brand">
                     <p class="text-[2.25rem] leading-none font-bold tabular-nums" aria-live="polite">{{ presentCount }}</p>
@@ -168,12 +237,12 @@ async function remove() {
                 </div>
                 <div class="rounded-2xl bg-paper px-2 py-2 shadow-[inset_0_0_0_1.5px_var(--color-line)]">
                     <div class="flex items-center justify-between">
-                        <button type="button" class="btn-icon text-brand" :disabled="!canMark || !visitors" @click="countVisitor(-1)">
+                        <button type="button" class="btn-icon text-brand" :disabled="!canTap || !visitors" @click="countVisitor(-1)">
                             <Icon name="minus" class="size-5" />
                             <span class="sr-only">One visitor fewer</span>
                         </button>
                         <span class="text-[2.25rem] leading-none font-bold tabular-nums" aria-live="polite">{{ visitors }}</span>
-                        <button type="button" class="btn-icon text-brand" :disabled="!canMark" @click="countVisitor(1)">
+                        <button type="button" class="btn-icon text-brand" :disabled="!canTap" @click="countVisitor(1)">
                             <Icon name="plus" class="size-5" />
                             <span class="sr-only">One more visitor</span>
                         </button>
@@ -234,7 +303,7 @@ async function remove() {
                             type="button"
                             role="checkbox"
                             :aria-checked="present.has(m.id)"
-                            :disabled="!canMark"
+                            :disabled="!canTap"
                             class="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3 rounded-2xl px-3 py-2.5 text-left aria-checked:bg-brand-soft"
                             @click="toggle(m)"
                         >
@@ -261,6 +330,15 @@ async function remove() {
                 Delete this list
             </button>
         </template>
+
+        <KeepOpenSheet
+            :open="keepingOpen"
+            :name="service?.name ?? ''"
+            :state="timeState"
+            :now="now"
+            @close="keepingOpen = false"
+            @choose="chooseKeepOpen"
+        />
 
         <Sheet :open="confirming" :title="`Delete attendance for ${gathering?.title ?? 'this'}?`" @close="confirming = false">
             <p class="mt-2 text-ink-soft">This removes the list and its {{ presentCount }} marks from every phone.</p>

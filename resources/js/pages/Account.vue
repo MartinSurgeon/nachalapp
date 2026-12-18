@@ -33,6 +33,7 @@ const canDo = computed(() => {
             can('add_members') && 'add new people',
             can('edit_members') && 'change their details',
             can('send_messages') && 'text them',
+            can('keep_open') && 'keep attendance open longer at the services you mark',
         ].filter(Boolean);
         return `You can look up your members and write follow-up notes${also.length ? `. You can also ${joinList(also)}` : ''}.`;
     }
@@ -41,6 +42,7 @@ const canDo = computed(() => {
         can('send_messages') && 'send texts',
         can('manage_ministries') && 'manage ministries, titles and areas',
         can('archive_members') && 'archive members',
+        can('keep_open') && 'keep attendance open longer at the services you mark',
     ].filter(Boolean);
     return `You can look people up and write follow-up notes${also.length ? `. You can also ${joinList(also)}` : ''}.`;
 });

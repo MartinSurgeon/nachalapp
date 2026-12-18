@@ -40,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
             'send_messages' => "You haven't been allowed to send text messages. Ask an administrator.",
             'manage_ministries' => "You haven't been allowed to change ministries and titles. Ask an administrator.",
             'archive_members' => "You haven't been allowed to archive members. Ask an administrator.",
+            'keep_open' => "You haven't been allowed to keep attendance open longer. Ask an administrator.",
         ];
         foreach (User::allAbilities() as $permission) {
             Gate::define($permission, function (User $user) use ($permission, $denied) {

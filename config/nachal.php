@@ -74,6 +74,11 @@ return [
             'hint' => 'Take people off the lists when they stop coming, move away or pass away. They can be brought back.',
             'default' => false,
         ],
+        'keep_open' => [
+            'label' => 'Keep attendance open longer',
+            'hint' => 'When a service runs late, or to fix a list after it closed. Only for the services and churches they mark.',
+            'default' => false,
+        ],
     ],
 
     /*
@@ -99,6 +104,11 @@ return [
         'send_messages' => [
             'label' => 'Send texts to their members',
             'hint' => "Texts go from the church's SMS account, and each one costs credit.",
+            'default' => false,
+        ],
+        'keep_open' => [
+            'label' => 'Keep attendance open longer',
+            'hint' => 'For the services and churches they are assigned to mark: when one runs late, or to fix a list after it closed.',
             'default' => false,
         ],
     ],
@@ -141,6 +151,9 @@ return [
     'missed_text' => "Hello {name}, we've missed you at Nachal Cathedral these past few weeks. We hope you're well, and we'd love to see you on Sunday. God bless you.",
     // How far back phones keep attendance (older lists stay on the server).
     'attendance_days_on_phone' => 400,
+    // For a service or church with set times: how many minutes before it starts marking opens.
+    // It closes at the end time, unless someone allowed keeps the list open longer.
+    'marking_opens_before' => 60,
 
     /*
     | Text messages, sent through SMSOnlineGH (smsonlinegh.com). The API key goes

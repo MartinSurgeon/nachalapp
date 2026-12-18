@@ -107,6 +107,7 @@ async function pushOp(op) {
                 const newer = await db.outbox.where('gathering_id').equals(op.gathering_id).count();
                 if (!newer) await db.gatherings.put(data.gathering);
             });
+            if (data.late) await noteLate(op, data.late);
         } else if (op.type === 'gathering-delete') {
             await http.delete(`/gatherings/${op.gathering_id}`);
             await db.outbox.delete(op.seq);
@@ -148,23 +149,45 @@ async function pushOp(op) {
 
 /**
  * The request body for a queued attendance change: details when set here, this phone's own
- * visitor count when changed here, and the marks made here. A mark is true (here), false
- * (undo my own mark) or 'theirs' (remove a mark this phone showed as someone else's).
+ * visitor count when changed here, the marks made here, and keeping the list open when chosen
+ * here. A mark is true (here), false (undo my own mark) or 'theirs' (remove a mark this phone
+ * showed as someone else's). Times are this phone's clock; sent_at lets the server put them
+ * right if the clock is wrong.
  */
 function gatheringPayload(op) {
     const mine = op.visitors_mine ?? null;
     return {
+        sent_at: new Date().toISOString(),
         details_sent: Boolean(op.details),
         ...(op.details ?? {}),
-        ...(mine !== null ? { device_id: deviceId(), visitors_mine: mine } : {}),
+        ...(mine !== null ? { device_id: deviceId(), visitors_mine: mine, ...(op.visitors_at ? { visitors_at: op.visitors_at } : {}) } : {}),
         // Queued by the app before this update: the whole count, as it was then.
         ...(mine === null && op.visitors !== null && op.visitors !== undefined ? { visitor_count: op.visitors } : {}),
+        ...(op.keep_open ? { keep_open_until: op.keep_open.until, keep_open_at: op.keep_open.at } : {}),
         marks: Object.entries(op.marks ?? {}).map(([member_id, mark]) => ({
             member_id,
             present: mark === true,
             ...(mark === 'theirs' ? { theirs: true } : {}),
+            ...(op.times?.[member_id] ? { at: op.times[member_id] } : {}),
         })),
     };
+}
+
+/**
+ * Some marks reached the server after the list had closed (on a phone whose clock was wrong, or
+ * one that missed being told it was kept open), so they weren't saved: say so on This phone.
+ */
+async function noteLate(op, count) {
+    const gathering = await db.gatherings.get(op.gathering_id);
+    const name = gathering ? `Attendance for ${gathering.title}, ${formatDate(gathering.held_on)}` : 'An attendance list';
+    const list = (await getMeta('rejected')) ?? [];
+    list.push({
+        name,
+        action: 'gathering',
+        message: `${count === 1 ? '1 mark was' : `${count} marks were`} made after it closed for marking, so ${count === 1 ? "it wasn't" : "they weren't"} saved. An administrator can add them.`,
+        at: new Date().toISOString(),
+    });
+    await setMeta('rejected', list.slice(-20));
 }
 
 async function buildForm(op) {
