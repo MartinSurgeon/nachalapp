@@ -351,7 +351,11 @@ async function remove() {
                     <dd>
                         <span v-if="!memberServices.length" class="text-ink-soft">Not known yet</span>
                         <span v-else class="flex flex-wrap gap-2">
-                            <span v-for="s in memberServices" :key="s.id" class="chip">{{ s.label }}</span>
+                            <span
+                                v-for="s in memberServices"
+                                :key="s.id"
+                                class="inline-flex max-w-full items-center rounded-xl bg-brand-soft/60 px-3 py-1.5 text-meta leading-snug font-medium text-ink break-words"
+                            >{{ s.label }}</span>
                         </span>
                         <span v-if="servicesNote" class="mt-1.5 block text-meta text-ink-soft">{{ servicesNote }}</span>
                     </dd>

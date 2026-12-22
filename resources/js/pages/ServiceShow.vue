@@ -77,8 +77,11 @@ async function run(action, fallback) {
 const options = useOptions();
 const opensBefore = computed(() => options.value.marking_opens_before ?? 60);
 const schedule = computed(() => (service.value ? scheduleOf(service.value, services.value ?? []) : null));
-/** "9:30am", or "5:00am the next morning" for one that ends after midnight. */
-const closesAt = (s) => `${clockTime(s.ends)}${s.ends <= s.starts ? ' the next morning' : ''}`;
+/** "9:30am", "5:00am the next morning", or "1:00pm the next day" when it ends after midnight. */
+const closesAt = (s) => {
+    if (s.ends > s.starts) return clockTime(s.ends);
+    return `${clockTime(s.ends)} ${s.ends < '12:00' ? 'the next morning' : 'the next day'}`;
+};
 
 const timing = ref(false);
 const times = ref({ days: [], starts: '', ends: '' });
@@ -104,6 +107,21 @@ const timesHint = computed(() => {
     if (!starts || !ends) return `Marking opens ${beforeWords(opensBefore.value)} before it starts and closes when it ends.`;
     if (starts === ends) return '';
     return `Marking opens at ${opensAt({ days: [], starts, ends }, opensBefore.value)} and closes at ${closesAt({ starts, ends })}.`;
+});
+
+// Stand out whenever Ends is earlier than Starts, to catch accidental PM-to-PM / AM-to-AM choices.
+const overnightWarning = computed(() => {
+    const { starts, ends } = times.value;
+    if (!starts || !ends || ends >= starts) return '';
+    const [sh, sm] = starts.split(':').map(Number);
+    const [eh, em] = ends.split(':').map(Number);
+    const mins = eh * 60 + em + 1440 - (sh * 60 + sm);
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    const span = rem ? `${hrs}h ${rem}m` : `${hrs} ${hrs === 1 ? 'hour' : 'hours'}`;
+    const opens = opensAt({ days: [], starts, ends }, opensBefore.value);
+    const day = ends < '12:00' ? 'the next morning' : 'the next day';
+    return `That opens for marking at ${opens} and ends ${day} at ${clockTime(ends)} (${span} long). If it doesn't run overnight, check AM and PM.`;
 });
 
 async function saveTimes() {
@@ -494,6 +512,10 @@ async function remove() {
                     </div>
                 </div>
                 <p v-if="timesError" class="field-error" role="alert">{{ timesError }}</p>
+                <div v-else-if="overnightWarning" class="mt-3 flex items-start gap-2 rounded-xl bg-marigold-soft px-3.5 py-2.5 text-meta font-medium text-umber" role="alert">
+                    <Icon name="clock" class="mt-0.5 size-4 shrink-0" />
+                    <span>{{ overnightWarning }}</span>
+                </div>
                 <p v-else-if="timesHint" class="field-hint">{{ timesHint }}</p>
                 <div class="mt-6 grid gap-3">
                     <button type="submit" class="btn btn-primary" :disabled="busy">Save days and times</button>
