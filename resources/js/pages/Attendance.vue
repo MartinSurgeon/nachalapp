@@ -4,12 +4,13 @@ import { useRouter } from 'vue-router';
 import GatheringRow from '../components/GatheringRow.vue';
 import Icon from '../components/Icon.vue';
 import KeepOpenSheet from '../components/KeepOpenSheet.vue';
+import MissedCard from '../components/MissedCard.vue';
 import NotSeenCard from '../components/NotSeenCard.vue';
 import OnNowCard from '../components/OnNowCard.vue';
 import PageHeader from '../components/PageHeader.vue';
 import Sheet from '../components/Sheet.vue';
 import { listId, startGathering } from '../attendance';
-import { notSeenLately } from '../attendance-report';
+import { latestClosedMissed, latestNoteSince, notSeenLately } from '../attendance-report';
 import { can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
@@ -17,7 +18,7 @@ import { activeMembers } from '../members';
 import { useNow } from '../now';
 import { useOptions } from '../options';
 import { canKeepOpen, markableMinistries, markableServices } from '../services';
-import { atWhen, beforeWords, clockTime, dateOnNow, markingState, nextOpening, scheduleOf, whenLabel } from '../service-times';
+import { atWhen, beforeWords, clockTime, dateOnNow, markingState, nextOpening, scheduleOf, whenLabel, ymdOf } from '../service-times';
 import { toast } from '../toast';
 import { monthName, parseDate, todayYmd } from '../util';
 
@@ -35,6 +36,7 @@ const gatherings = useLiveQuery(() => db.gatherings.orderBy('held_on').reverse()
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
 const services = useLiveQuery(() => db.services.toArray());
 const members = useLiveQuery(() => activeMembers());
+const notes = useLiveQuery(() => db.notes.filter((n) => n.kind === 'note').toArray());
 const ministryNames = computed(() => new Map((ministries.value ?? []).map((m) => [m.id, m.name])));
 const servicesById = computed(() => new Map((services.value ?? []).map((s) => [s.id, s])));
 
@@ -70,6 +72,16 @@ const months = computed(() => {
 });
 
 const notSeen = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, today, services.value ?? []));
+const notSeenFollowedUp = computed(() =>
+    notSeen.value.filter((item) => Boolean(latestNoteSince(notes.value ?? [], item.member.id, item.lastMissed))).length,
+);
+
+// When each service can be marked.
+const now = useNow();
+const opensBefore = computed(() => options.value.marking_opens_before ?? 60);
+const missed = computed(() =>
+    latestClosedMissed(members.value ?? [], gatherings.value ?? [], services.value ?? [], now.value, opensBefore.value, notes.value ?? []),
+);
 
 // Starting a list
 
@@ -97,10 +109,6 @@ async function start({ title, service_id = null, ministry_id = null, held_on = d
     starting.value = false;
     router.push(`/attendance/${id}`);
 }
-
-// When each service can be marked.
-const now = useNow();
-const opensBefore = computed(() => options.value.marking_opens_before ?? 60);
 
 /**
  * A service on the chosen date: its list (if started), whether it can be marked now, and the line
@@ -208,7 +216,21 @@ function startOther() {
                 </ul>
             </section>
 
-            <NotSeenCard v-if="notSeen.length" :list="notSeen" :weeks="weeks" class="mt-8" />
+            <MissedCard
+                v-if="missed.pending.length || missed.followedUp.length"
+                :pending="missed.pending"
+                :followed-up="missed.followedUp"
+                :day="missed.day"
+                :today="ymdOf(now)"
+                class="mt-8"
+            />
+            <NotSeenCard
+                v-if="notSeen.length"
+                :list="notSeen"
+                :weeks="weeks"
+                :followed-up="notSeenFollowedUp"
+                :class="missed.pending.length || missed.followedUp.length ? 'mt-4' : 'mt-8'"
+            />
 
             <div v-if="!gatherings.length" class="mt-10">
                 <p class="text-section">No attendance taken yet.</p>

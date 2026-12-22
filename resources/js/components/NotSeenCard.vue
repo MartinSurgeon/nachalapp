@@ -10,11 +10,16 @@ import MemberPhoto from './MemberPhoto.vue';
 const props = defineProps({
     list: { type: Array, required: true },
     weeks: { type: Number, required: true },
+    followedUp: { type: Number, default: 0 },
 });
 
 const faces = computed(() => props.list.slice(0, 3));
 const more = computed(() => props.list.length - faces.value.length);
 const title = computed(() => (props.list.length === 1 ? '1 person has stopped coming' : `${props.list.length} people have stopped coming`));
+const subtitle = computed(() => {
+    const base = `Missed ${props.weeks} or more services in a row`;
+    return props.followedUp > 0 ? `${base} · ${props.followedUp} followed up` : base;
+});
 </script>
 
 <template>
@@ -30,7 +35,7 @@ const title = computed(() => (props.list.length === 1 ? '1 person has stopped co
                 </span>
             </span>
             <span class="mt-3 block font-bold">{{ title }}</span>
-            <span class="block text-meta">Missed {{ weeks }} or more services in a row</span>
+            <span class="block text-meta">{{ subtitle }}</span>
         </span>
         <Icon name="chevron" class="size-5 shrink-0" />
     </RouterLink>

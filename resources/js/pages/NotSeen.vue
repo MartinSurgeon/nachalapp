@@ -6,7 +6,7 @@ import NoteSheet from '../components/NoteSheet.vue';
 import Sheet from '../components/Sheet.vue';
 import PersonName from '../components/PersonName.vue';
 import TopBar from '../components/TopBar.vue';
-import { notSeenLately, serviceDays } from '../attendance-report';
+import { latestNoteSince, notSeenLately, serviceDays } from '../attendance-report';
 import { can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
@@ -34,25 +34,16 @@ const list = computed(() => notSeenLately(members.value ?? [], gatherings.value 
 
 // The latest follow-up for each person, so nobody calls someone who was called yesterday.
 const notes = useLiveQuery(() => db.notes.filter((n) => n.kind === 'note').toArray());
-const latestNote = computed(() => {
-    const latest = new Map();
-    for (const n of notes.value ?? []) {
-        const seen = latest.get(n.member_id);
-        if (!seen || (n.contacted_on ?? '') > (seen.contacted_on ?? '')) latest.set(n.member_id, n);
-    }
-    return latest;
-});
-
 const rows = computed(() =>
     list.value.map((item) => ({
         ...item,
-        note: latestNote.value.get(item.member.id) ?? null,
+        note: latestNoteSince(notes.value ?? [], item.member.id),
         links: contactLinks(item.member.phone, textFor(options.value.missed_text, item.member)),
     })),
 );
 
 function noteLine(note) {
-    const what = note.reason || (note.body?.length > 48 ? `${note.body.slice(0, 48)}…` : note.body);
+    const what = [note.reason, note.body].filter(Boolean).join(' — ');
     return `${daysAgo(note.contacted_on)} by ${note.author_name || 'someone'}: ${what}`;
 }
 
@@ -126,30 +117,50 @@ function shortDate(ymd) {
                 </RouterLink>
 
                 <ul class="mt-5 divide-y divide-line">
-                    <li v-for="row in rows" :key="row.member.id" class="flex items-center gap-2 py-3">
-                        <RouterLink :to="`/members/${row.member.id}`" class="flex min-w-0 flex-1 items-center gap-4 active:opacity-70">
+                    <li v-for="row in rows" :key="row.member.id" class="py-3.5">
+                        <RouterLink :to="`/members/${row.member.id}`" class="flex min-w-0 items-center gap-4 active:opacity-70">
                             <MemberPhoto :member="row.member" :size="48" />
-                            <span class="min-w-0">
-                                <span class="block truncate text-name font-semibold"><PersonName :member="row.member" /></span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-name font-semibold break-words"><PersonName :member="row.member" /></span>
                                 <span class="block text-meta font-semibold text-umber">Missed {{ services(row.missed) }}</span>
                                 <span class="block text-meta text-ink-soft">{{ row.lastSeen ? `Last came ${shortDate(row.lastSeen)}` : 'Never marked present' }}</span>
                                 <span v-if="row.note" class="mt-0.5 flex items-start gap-1 text-meta text-brand">
                                     <Icon name="note" class="mt-0.5 size-4 shrink-0" />
-                                    <span class="line-clamp-2">Followed up {{ noteLine(row.note) }}</span>
+                                    <span class="break-words">Followed up {{ noteLine(row.note) }}</span>
                                 </span>
                             </span>
                         </RouterLink>
-                        <template v-if="row.links">
-                            <a :href="row.links.call" class="btn-icon shrink-0 text-brand" @click="contacted(row.member)">
-                                <Icon name="call" class="size-6" />
-                                <span class="sr-only">Call {{ row.member.first_name }}</span>
-                            </a>
-                            <a :href="row.links.whatsapp" target="_blank" rel="noopener" class="btn-icon shrink-0 text-brand" @click="contacted(row.member)">
-                                <Icon name="whatsapp" class="size-6" />
-                                <span class="sr-only">WhatsApp {{ row.member.first_name }}</span>
-                            </a>
-                        </template>
-                        <span v-else class="shrink-0 pr-1 text-meta text-ink-soft">No phone</span>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-2 pl-16">
+                            <button
+                                type="button"
+                                class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-paper px-3.5 py-2 text-meta font-semibold text-brand shadow-[inset_0_0_0_1.5px_var(--color-line)] active:bg-brand-soft/60"
+                                @click="writing = row.member"
+                            >
+                                <Icon name="note" class="size-4 shrink-0" />
+                                <span>Note</span>
+                            </button>
+                            <template v-if="row.links">
+                                <a
+                                    :href="row.links.call"
+                                    class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-paper px-3.5 py-2 text-meta font-semibold text-brand shadow-[inset_0_0_0_1.5px_var(--color-line)] active:bg-brand-soft/60"
+                                    @click="contacted(row.member)"
+                                >
+                                    <Icon name="call" class="size-4 shrink-0" />
+                                    <span>Call</span>
+                                </a>
+                                <a
+                                    :href="row.links.whatsapp"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-paper px-3.5 py-2 text-meta font-semibold text-brand shadow-[inset_0_0_0_1.5px_var(--color-line)] active:bg-brand-soft/60"
+                                    @click="contacted(row.member)"
+                                >
+                                    <Icon name="whatsapp" class="size-4 shrink-0" />
+                                    <span>WhatsApp</span>
+                                </a>
+                            </template>
+                            <span v-else class="text-meta text-ink-soft">No phone number</span>
+                        </div>
                     </li>
                 </ul>
             </template>

@@ -18,6 +18,7 @@ import Password from './pages/Password.vue';
 import Workers from './pages/Workers.vue';
 import Attendance from './pages/Attendance.vue';
 import GatheringShow from './pages/GatheringShow.vue';
+import Missed from './pages/Missed.vue';
 import NotSeen from './pages/NotSeen.vue';
 import Messages from './pages/Messages.vue';
 import MessageNew from './pages/MessageNew.vue';
@@ -34,6 +35,7 @@ const routes = [
     { path: '/members/:id/edit', component: MemberForm, props: true, meta: { can: 'edit_members' } },
     { path: '/attendance', component: Attendance, meta: { tab: 'attendance' } },
     { path: '/attendance/not-seen', component: NotSeen, meta: { tab: 'attendance' } },
+    { path: '/attendance/missed', component: Missed, meta: { tab: 'attendance' } },
     { path: '/attendance/:id', component: GatheringShow, props: true, meta: { tab: 'attendance' } },
     { path: '/ministries', component: Ministries, meta: { tab: 'ministries' } },
     { path: '/titles', component: Titles, meta: { tab: 'ministries' } },

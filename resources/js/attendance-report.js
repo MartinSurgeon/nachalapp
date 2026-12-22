@@ -1,5 +1,6 @@
-import { addDays } from './util';
+import { addDays, byName, daysBetween, monthName, parseDate, weekday } from './util';
 import { hasParts, isIn, usualServices } from './service-people';
+import { markingState, ymdOf } from './service-times';
 
 /*
   Working things out from the attendance lists on this phone.
@@ -72,6 +73,42 @@ function dayIndex(gatherings, services, usual) {
 const dayOf = (iso) => (iso ? String(iso).slice(0, 10) : null);
 
 /**
+ * The latest follow-up note (`kind === 'note'`) for a member dated on or after `sinceYmd`
+ * (or any date when `sinceYmd` is omitted). Returns null when there isn't one.
+ */
+export function latestNoteSince(notes, memberId, sinceYmd = null) {
+    let latest = null;
+    for (const n of notes ?? []) {
+        if (n.kind !== 'note' || n.member_id !== memberId || !n.contacted_on) continue;
+        if (sinceYmd && n.contacted_on < sinceYmd) continue;
+        if (!latest) {
+            latest = n;
+            continue;
+        }
+        const byDate = (n.contacted_on ?? '').localeCompare(latest.contacted_on ?? '');
+        if (byDate > 0 || (byDate === 0 && (n.updated_at ?? n.created_at ?? '') > (latest.updated_at ?? latest.created_at ?? ''))) {
+            latest = n;
+        }
+    }
+    return latest;
+}
+
+/**
+ * How to name the missed day in a heading or card: "today", "yesterday", "Sunday",
+ * or "Sunday 14 December".
+ */
+export function missedDayLabel(ymd, today = ymdOf(new Date())) {
+    if (!ymd) return '';
+    const diff = daysBetween(ymd, today);
+    if (diff === 0) return 'today';
+    if (diff === 1) return 'yesterday';
+    const p = parseDate(ymd);
+    if (!p) return ymd;
+    const day = weekday(p.y, p.m, p.d);
+    return diff > 1 && diff < 7 ? day : `${day} ${p.d} ${monthName(p.m - 1)}`;
+}
+
+/**
  * People who are missing: they haven't been to any service or meeting for at
  * least `weeks` weeks, and in that time they missed at least `weeks` days of
  * their own services. Counting missed services, not just weeks, means a Sunday
@@ -81,8 +118,8 @@ const dayOf = (iso) => (iso ? String(iso).slice(0, 10) : null);
  * Someone never marked at all is included once they've missed that many
  * services since they were added to the directory.
  *
- * Returns [{ member, lastSeen (YYYY-MM-DD or null), missed }], people seen most
- * recently first (the easiest to welcome back), then those never marked.
+ * Returns [{ member, lastSeen (YYYY-MM-DD or null), missed, lastMissed (YYYY-MM-DD) }],
+ * people seen most recently first (the easiest to welcome back), then those never marked.
  */
 export function notSeenLately(members, gatherings, weeks, today, services = []) {
     const cutoff = addDays(today, -weeks * 7);
@@ -94,17 +131,19 @@ export function notSeenLately(members, gatherings, weeks, today, services = []) 
     for (const member of members) {
         const days = [...index.daysFor(member)];
         if (days.length < weeks) continue;
-        const missedSince = (date) => days.filter((d) => d > date).length;
+        const missedDays = (date) => days.filter((d) => d > date).sort();
         const lastSeen = last.get(member.id) ?? null;
         if (lastSeen) {
             if (lastSeen > cutoff) continue;
-            const missed = missedSince(lastSeen);
-            if (missed >= weeks) list.push({ member, lastSeen, missed });
+            const missed = missedDays(lastSeen);
+            if (missed.length >= weeks) list.push({ member, lastSeen, missed: missed.length, lastMissed: missed.at(-1) });
         } else {
             // Only services after the day they were added count against them.
             const added = dayOf(member.created_at) ?? [...days].sort()[0];
-            const missed = missedSince(added);
-            if (missed >= weeks && added <= cutoff) list.push({ member, lastSeen: null, missed });
+            const missed = missedDays(added);
+            if (missed.length >= weeks && added <= cutoff) {
+                list.push({ member, lastSeen: null, missed: missed.length, lastMissed: missed.at(-1) });
+            }
         }
     }
 
@@ -113,6 +152,112 @@ export function notSeenLately(members, gatherings, weeks, today, services = []) 
         if (a.lastSeen || b.lastSeen) return a.lastSeen ? -1 : 1;
         return b.missed - a.missed;
     });
+}
+
+/**
+ * People who missed the most recent closed church service day (within the last 6 days),
+ * split into those who still need a follow-up (`pending`) and those who already have a
+ * follow-up note dated on or after that day (`followedUp`).
+ *
+ * Timed services close as soon as their marking window (or kept-open time) ends, so someone
+ * can appear the same Sunday. Untimed services and one-off church lists close the next day.
+ */
+export function latestClosedMissed(members, gatherings, services = [], now = new Date(), opensBefore = 60, notes = []) {
+    const empty = { day: null, serviceNames: [], gatheringIds: [], pending: [], followedUp: [] };
+    const today = ymdOf(now);
+    const known = new Map(services.map((s) => [s.id, s]));
+
+    const isClosed = (g) => {
+        if (g.service_id) {
+            const service = known.get(g.service_id);
+            if (!service) return false;
+            const state = markingState(service, services, g.held_on, now, g.kept_open, opensBefore);
+            if (state.timed) return !state.open && ((state.closed && state.closed <= now) || g.held_on < today);
+        }
+        return g.held_on < today;
+    };
+
+    const recentChurch = (gatherings ?? []).filter(
+        (g) => !g.ministry_id && g.held_on && g.held_on <= today && daysBetween(g.held_on, today) <= 6 && (!g.service_id || known.has(g.service_id)),
+    );
+    const closedGatherings = recentChurch.filter(isClosed);
+    if (!closedGatherings.length) return empty;
+
+    const latestDay = closedGatherings.reduce((max, g) => (g.held_on > max ? g.held_on : max), '');
+    const closedOnDay = closedGatherings.filter((g) => g.held_on === latestDay);
+    const openOnDay = recentChurch.filter((g) => g.held_on === latestDay && !isClosed(g));
+
+    // Anyone marked present at any list on that day (church or ministry) was seen.
+    const presentOnDay = new Set();
+    for (const g of gatherings ?? []) {
+        if (g.held_on !== latestDay) continue;
+        for (const id of g.present_ids ?? []) presentOnDay.add(id);
+    }
+
+    // Use where people usually came BEFORE this day, so week 1 doesn't falsely narrow everyone else.
+    const usualBefore = usualServices((gatherings ?? []).filter((g) => g.held_on < latestDay), services);
+    const ownable = services.filter((s) => !s.open && !hasParts(s, services));
+
+    // Wait for any service still open or starting later today if this person is expected there.
+    const openOrUpcomingServices = new Set();
+    if (latestDay === today) {
+        for (const g of openOnDay) {
+            if (g.service_id && known.has(g.service_id)) openOrUpcomingServices.add(g.service_id);
+        }
+        for (const s of services) {
+            if (hasParts(s, services)) continue;
+            if (closedOnDay.some((g) => g.service_id === s.id)) continue;
+            const st = markingState(s, services, today, now, null, opensBefore);
+            if (st.timed && (st.open || st.opens)) openOrUpcomingServices.add(s.id);
+        }
+    }
+
+    const nameOf = (g) => (g.service_id ? known.get(g.service_id)?.name : null) || g.title || 'Service';
+    const serviceNames = [...new Set(closedOnDay.map(nameOf))];
+    const gatheringIds = closedOnDay.map((g) => ({ id: g.id, title: nameOf(g) }));
+
+    const pending = [];
+    const followedUp = [];
+
+    for (const member of members ?? []) {
+        const added = dayOf(member.created_at);
+        if (added && added > latestDay) continue;
+        if (presentOnDay.has(member.id)) continue;
+
+        const hasOwnService = ownable.some((s) => isIn(member, s, usualBefore));
+
+        if (latestDay === today && openOrUpcomingServices.size > 0) {
+            const waitsForLater = !hasOwnService
+                ? true
+                : [...openOrUpcomingServices].some((id) => isIn(member, known.get(id), usualBefore));
+            if (waitsForLater) continue;
+        }
+
+        const missedGatherings = closedOnDay.filter((g) => {
+            if (!g.service_id || !hasOwnService) return true;
+            return isIn(member, known.get(g.service_id), usualBefore);
+        });
+        if (!missedGatherings.length) continue;
+
+        const note = latestNoteSince(notes, member.id, latestDay);
+        const row = {
+            member,
+            missedServices: [...new Set(missedGatherings.map(nameOf))],
+            gatheringId: missedGatherings[0].id,
+            note,
+        };
+        if (note) followedUp.push(row);
+        else pending.push(row);
+    }
+
+    const sortRows = (a, b) => byName(a.member, b.member);
+    return {
+        day: latestDay,
+        serviceNames,
+        gatheringIds,
+        pending: pending.sort(sortRows),
+        followedUp: followedUp.sort(sortRows),
+    };
 }
 
 /**

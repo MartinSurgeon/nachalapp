@@ -5,34 +5,48 @@ import Icon from '../components/Icon.vue';
 import Logo from '../components/Logo.vue';
 import MemberPhoto from '../components/MemberPhoto.vue';
 import PersonName from '../components/PersonName.vue';
+import MissedCard from '../components/MissedCard.vue';
 import NotSeenCard from '../components/NotSeenCard.vue';
 import OnNowCard from '../components/OnNowCard.vue';
 import SyncBadge from '../components/SyncBadge.vue';
-import { notSeenLately } from '../attendance-report';
+import { latestClosedMissed, latestNoteSince, notSeenLately } from '../attendance-report';
 import { can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
+import { useNow } from '../now';
 import { useOptions } from '../options';
+import { ymdOf } from '../service-times';
 import { syncState } from '../sync';
-import { byName, monthName, parseBirth, people, todayYmd, weekday } from '../util';
+import { byName, monthName, parseBirth, people, weekday } from '../util';
 import { placeOf } from '../area-store';
 
 const options = useOptions();
+const now = useNow();
+const todayStr = computed(() => ymdOf(now.value));
+const opensBefore = computed(() => options.value.marking_opens_before ?? 60);
+
 const members = useLiveQuery(() => activeMembers());
 const ministries = useLiveQuery(() => db.ministries.toArray());
 const gatherings = useLiveQuery(() => db.gatherings.toArray());
 const services = useLiveQuery(() => db.services.toArray());
+const notes = useLiveQuery(() => db.notes.filter((n) => n.kind === 'note').toArray());
 
-// The reminder about people who have stopped coming, so it isn't only on the Attendance tab.
+// Home only shows people who haven't been followed up yet; notes stay readable inside Attendance.
 const weeks = computed(() => options.value.missing_after_weeks ?? 3);
-const notSeen = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, todayYmd(), services.value ?? []));
+const notSeen = computed(() => notSeenLately(members.value ?? [], gatherings.value ?? [], weeks.value, todayStr.value, services.value ?? []));
+const unfollowedNotSeen = computed(() => notSeen.value.filter((item) => !latestNoteSince(notes.value ?? [], item.member.id, item.lastMissed)));
+const unfollowedNotSeenIds = computed(() => new Set(unfollowedNotSeen.value.map((item) => item.member.id)));
 
-const now = new Date();
-const year = now.getFullYear();
-const month = now.getMonth() + 1;
-const today = now.getDate();
-const thisMonth = monthName(month - 1);
+const missed = computed(() =>
+    latestClosedMissed(members.value ?? [], gatherings.value ?? [], services.value ?? [], now.value, opensBefore.value, notes.value ?? []),
+);
+const homeMissedPending = computed(() => missed.value.pending.filter((row) => !unfollowedNotSeenIds.value.has(row.member.id)));
+
+const year = computed(() => now.value.getFullYear());
+const month = computed(() => now.value.getMonth() + 1);
+const today = computed(() => now.value.getDate());
+const thisMonth = computed(() => monthName(month.value - 1));
 
 const downloading = computed(() => syncState.syncing && !syncState.lastSync);
 
@@ -46,14 +60,14 @@ const summary = computed(() => {
 const birthdays = computed(() =>
     (members.value ?? [])
         .map((member) => ({ member, date: parseBirth(member.date_of_birth) }))
-        .filter(({ date }) => date && date.m === month)
+        .filter(({ date }) => date && date.m === month.value)
         .map(({ member, date }) => ({
             member,
             day: date.d,
             // Null when only the day and month are known.
-            turns: date.y ? year - date.y : null,
-            isToday: date.d === today,
-            past: date.d < today,
+            turns: date.y ? year.value - date.y : null,
+            isToday: date.d === today.value,
+            past: date.d < today.value,
         }))
         .sort((a, b) => a.day - b.day || byName(a.member, b.member)),
 );
@@ -63,7 +77,7 @@ const upcoming = computed(() => birthdays.value.filter((b) => !b.past));
 const earlier = computed(() => birthdays.value.filter((b) => b.past));
 
 function birthdayText(b) {
-    const when = b.isToday ? 'today' : `on ${weekday(year, month, b.day)} ${b.day} ${thisMonth}`;
+    const when = b.isToday ? 'today' : `on ${weekday(year.value, month.value, b.day)} ${b.day} ${thisMonth.value}`;
     return b.turns === null ? `Birthday ${when}` : `Turns ${b.turns} ${when}`;
 }
 
@@ -106,7 +120,14 @@ const recent = computed(() =>
             </RouterLink>
 
             <BackupNotice class="mt-8" />
-            <NotSeenCard v-if="notSeen.length" :list="notSeen" :weeks="weeks" class="mt-8" />
+            <NotSeenCard v-if="unfollowedNotSeen.length" :list="unfollowedNotSeen" :weeks="weeks" class="mt-8" />
+            <MissedCard
+                v-if="homeMissedPending.length"
+                :pending="homeMissedPending"
+                :day="missed.day"
+                :today="todayStr"
+                :class="unfollowedNotSeen.length ? 'mt-4' : 'mt-8'"
+            />
 
             <section v-if="members.length" class="mt-10" aria-labelledby="birthdays-heading">
                 <h2 id="birthdays-heading" class="flex items-center gap-2 text-section font-bold">
