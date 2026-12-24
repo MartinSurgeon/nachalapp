@@ -127,7 +127,7 @@ function byBirthday(members, today) {
     return sections;
 }
 
-const AGE_GROUPS = [
+export const AGE_GROUPS = [
     { key: 'child', title: 'Children (up to 12)', max: 12 },
     { key: 'teen', title: 'Teens (13 to 17)', max: 17 },
     { key: 'young', title: 'Young adults (18 to 35)', max: 35 },
@@ -151,7 +151,7 @@ function byAge(members, today) {
     return sections;
 }
 
-const GENDER_TITLES = { male: 'Men', female: 'Women' };
+export const GENDER_TITLES = { male: 'Men', female: 'Women' };
 
 function byGender(members, genders) {
     const map = collect(members, (m) => [m.gender ?? '~none']);
