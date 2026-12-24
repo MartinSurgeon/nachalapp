@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import logo from '../../images/nachal-logo-solid.png';
 import logoDark from '../../images/nachal-logo-dark.png';
+import PasswordInput from '../components/PasswordInput.vue';
 import { auth, login } from '../auth';
 import { errorMessage, isNetworkError } from '../api';
 import { requestSync } from '../sync';
@@ -67,12 +68,10 @@ async function submit() {
             </div>
             <div>
                 <label for="password" class="field-label">Password</label>
-                <input
+                <PasswordInput
                     id="password"
                     v-model="password"
-                    type="password"
                     autocomplete="current-password"
-                    class="field-input"
                     aria-describedby="password-hint"
                     :aria-invalid="Boolean(error)"
                 />

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import PasswordInput from '../components/PasswordInput.vue';
 import TopBar from '../components/TopBar.vue';
 import Logo from '../components/Logo.vue';
 import { auth, changePassword, logout } from '../auth';
@@ -81,12 +82,11 @@ async function notMe() {
         <form class="mt-8 space-y-5" novalidate @submit.prevent="submit">
             <div v-if="!firstTime">
                 <label for="current" class="field-label">Current password</label>
-                <input
+                <PasswordInput
                     id="current"
                     v-model="form.current_password"
-                    type="password"
+                    what="current password"
                     autocomplete="current-password"
-                    class="field-input"
                     :aria-invalid="Boolean(errors.current_password)"
                     aria-describedby="current-error"
                 />
@@ -96,12 +96,11 @@ async function notMe() {
                 <!-- A hidden username lets the phone's password manager save the new password with the number. -->
                 <input type="text" autocomplete="username" :value="auth.user?.phone" class="hidden" readonly tabindex="-1" aria-hidden="true" />
                 <label for="new" class="field-label">New password</label>
-                <input
+                <PasswordInput
                     id="new"
                     v-model="form.password"
-                    type="password"
+                    what="new password"
                     autocomplete="new-password"
-                    class="field-input"
                     :aria-invalid="Boolean(errors.password)"
                     aria-describedby="new-hint"
                 />
@@ -110,12 +109,11 @@ async function notMe() {
             </div>
             <div>
                 <label for="again" class="field-label">Type it again</label>
-                <input
+                <PasswordInput
                     id="again"
                     v-model="form.password_confirmation"
-                    type="password"
+                    what="repeated password"
                     autocomplete="new-password"
-                    class="field-input"
                     :aria-invalid="Boolean(errors.password_confirmation)"
                 />
                 <p v-if="errors.password_confirmation" class="field-error">{{ errors.password_confirmation }}</p>
