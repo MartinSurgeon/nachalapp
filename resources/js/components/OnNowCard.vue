@@ -110,7 +110,7 @@ async function open(item) {
             </span>
             On now
         </h2>
-        <ul class="mt-2 grid gap-2">
+        <ul class="mt-2 grid grid-cols-1 gap-2">
             <li v-for="item in items" :key="item.service.id">
                 <button
                     type="button"

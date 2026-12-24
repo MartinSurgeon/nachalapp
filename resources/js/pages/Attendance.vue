@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import GatheringRow from '../components/GatheringRow.vue';
 import Icon from '../components/Icon.vue';
 import KeepOpenSheet from '../components/KeepOpenSheet.vue';
@@ -96,6 +96,16 @@ function openStart() {
     otherError.value = '';
     starting.value = true;
 }
+
+// A reminder on Home opens this choice at the day nobody was marked. Taken off the address, so Back doesn't reopen it.
+const route = useRoute();
+onMounted(() => {
+    const day = String(route.query.start ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) return;
+    router.replace('/attendance');
+    openStart();
+    date.value = day;
+});
 
 /** The list already started for this service (or title) and date, on this phone. */
 function existing({ title = '', service_id = null }, heldOn = date.value) {
