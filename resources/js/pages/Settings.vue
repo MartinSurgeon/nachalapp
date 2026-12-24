@@ -10,6 +10,7 @@ import { auth, can, logout } from '../auth';
 import { backupReport } from '../backup';
 import { getMeta, setMeta } from '../db';
 import { install, isIos, promptInstall } from '../install';
+import { useLanding } from '../landing';
 import { useLiveQuery } from '../live';
 import { useOptions } from '../options';
 import { syncState } from '../sync';
@@ -56,6 +57,8 @@ const churchRows = computed(() =>
 const backupStatus = useLiveQuery(() => getMeta('backup'));
 const backup = computed(() => (can('manage') ? backupReport(backupStatus.value) : null));
 const backupOpen = ref(false);
+// The notice on Home opens the details.
+useLanding({ backup: () => (backupOpen.value = can('manage')) });
 
 // Whether the member form asks for the year of birth: the administrators' choice, for everyone.
 const options = useOptions();

@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import GatheringRow from '../components/GatheringRow.vue';
 import Icon from '../components/Icon.vue';
 import KeepOpenSheet from '../components/KeepOpenSheet.vue';
@@ -13,6 +13,7 @@ import { listId, startGathering } from '../attendance';
 import { latestClosedMissed, latestNoteSince, notSeenLately } from '../attendance-report';
 import { can } from '../auth';
 import { db } from '../db';
+import { useLanding } from '../landing';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
 import { useNow } from '../now';
@@ -97,16 +98,6 @@ function openStart() {
     starting.value = true;
 }
 
-// A reminder on Home opens this choice at the day nobody was marked. Taken off the address, so Back doesn't reopen it.
-const route = useRoute();
-onMounted(() => {
-    const day = String(route.query.start ?? '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today) return;
-    router.replace('/attendance');
-    openStart();
-    date.value = day;
-});
-
 /** The list already started for this service (or title) and date, on this phone. */
 function existing({ title = '', service_id = null }, heldOn = date.value) {
     const id = listId({ title, held_on: heldOn, service_id });
@@ -174,6 +165,22 @@ async function keepOpenAndStart(until) {
     await start({ title: slot.service.name, service_id: slot.service.id, held_on: slot.heldOn, keepOpenUntil: until });
     toast(`${slot.service.name} is open until ${whenLabel(until, new Date())}`);
 }
+
+// A reminder that nobody was marked opens that service's list for that day, starting it if needed.
+// Someone who has to open it again first is asked for how long. Back goes to where the reminder was.
+useLanding({
+    async mark({ service, day }) {
+        const [all, id] = [await db.services.toArray(), Number(service)];
+        const found = all.find((s) => s.id === id);
+        if (!found || !/^\d{4}-\d{2}-\d{2}$/.test(day ?? '') || day > today) return;
+        const list = await db.gatherings.get(listId({ title: found.name, held_on: day, service_id: id }));
+        if (!list && !isAdmin.value) {
+            if (canKeepOpen(found, all)) keeping.value = { service: found, heldOn: day, state: markingState(found, all, day, now.value, null, opensBefore.value) };
+            return;
+        }
+        router.replace(`/attendance/${list?.id ?? (await startGathering({ title: found.name, held_on: day, service_id: id }))}`);
+    },
+});
 
 function startOther() {
     otherError.value = '';

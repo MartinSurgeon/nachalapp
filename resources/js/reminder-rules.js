@@ -1,12 +1,13 @@
 import { hasParts, serviceLabel } from './service-people';
 import { DAYS, clockTime, dateOnNow, scheduleOf, windowOn, ymdOf } from './service-times';
-import { addDays, daysBetween, joinList, parseDate } from './util';
+import { addDays, daysBetween, parseDate } from './util';
 
 /*
   What someone still has to do, worked out from this phone's copy: plain functions, so they can be
   tried on their own. See reminders.js, which gives them what the phone knows.
 
-  Each is { key, icon, title, hint, to, tone, notHeld }. It stays until the thing is done; only a
+  Each is { key, icon, title, hint, to, notHeld }. `to` opens the very thing to do (see landing.js); one
+  with nothing to do yet has none. It stays until the thing is done; only a
   service that wasn't marked can be waved away, because the church may not have met that day.
 */
 
@@ -79,7 +80,7 @@ export function unmarkedReminders({ services, gatherings, now, opensBefore, canO
                     icon: 'attendance',
                     title: `No one was marked at ${serviceLabel(s, services)} ${dayWords(ymd, today)}`,
                     hint: 'Tap to mark who came.',
-                    to: { path: '/attendance', query: { start: ymd } },
+                    to: { path: '/attendance', query: { go: 'mark', service: s.id, day: ymd } },
                     notHeld: true,
                 });
             }
@@ -103,8 +104,7 @@ export function comingReminders({ services, now, opensBefore, marks }) {
                 key: `coming:${s.id}`,
                 icon: 'clock',
                 title: `You mark ${serviceLabel(s, services)} ${word}`,
-                hint: `It starts at ${clockTime(window.starts)}. You can start marking at ${clockTime(window.opens)}.`,
-                to: '/attendance',
+                hint: `It starts at ${clockTime(window.starts)}. From ${clockTime(window.opens)}, the button to mark it will be here.`,
                 coming: true,
             });
             break;
@@ -113,25 +113,38 @@ export function comingReminders({ services, now, opensBefore, marks }) {
     return out;
 }
 
-/** For administrators: services that can't work well until something is set. */
+/**
+ * For administrators: services that can't work well until something is set, one reminder for each,
+ * so each opens the very thing to set. A church whose parts all lack it is asked about once, since
+ * its parts use its own.
+ */
 export function setupReminders(services) {
     if (!services.length) {
-        return [{ key: 'no-services', icon: 'attendance', title: 'Add your services', hint: 'Then people can be marked at them.', to: '/services' }];
+        return [{ key: 'no-services', icon: 'attendance', title: 'Add your services', hint: 'Then people can be marked at them.', to: { path: '/services', query: { go: 'add' } } }];
     }
-    const one = (list) => (list.length === 1 ? `/services/${list[0].id}` : '/services');
-    // A few by name; more than that as a number.
-    const names = (list) => (list.length <= 2 ? joinList(list.map((s) => serviceLabel(s, services))) : `${list.length} services`);
-    const out = [];
     const parentOf = (s) => services.find((p) => p.id === s.parent_id);
-    const noOne = own(services).filter((s) => !s.ushers?.length && !parentOf(s)?.ushers?.length);
-    if (noOne.length) {
-        out.push({ key: 'no-markers', icon: 'worker', title: `Choose who marks ${names(noOne)}`, hint: 'Until you do, only administrators can.', to: one(noOne) });
-    }
-    const noTime = own(services).filter((s) => !scheduleOf(s, services));
-    if (noTime.length) {
-        out.push({ key: 'no-times', icon: 'clock', title: `Set the day and time for ${names(noTime)}`, hint: 'Then the app can remind people when it starts.', to: one(noTime) });
-    }
-    return out;
+    const lacking = (lacks) => {
+        const without = own(services).filter(lacks);
+        const all = (church) => own(services).filter((s) => s.parent_id === church.id).every((s) => without.includes(s));
+        return [...new Set(without.map((s) => (parentOf(s) && all(parentOf(s)) ? parentOf(s) : s)))];
+    };
+    const open = (s, go) => ({ path: `/services/${s.id}`, query: { go } });
+    return [
+        ...lacking((s) => !s.ushers?.length && !parentOf(s)?.ushers?.length).map((s) => ({
+            key: `no-markers:${s.id}`,
+            icon: 'worker',
+            title: `Choose who marks ${serviceLabel(s, services)}`,
+            hint: 'Until you do, only administrators can.',
+            to: open(s, 'markers'),
+        })),
+        ...lacking((s) => !scheduleOf(s, services)).map((s) => ({
+            key: `no-times:${s.id}`,
+            icon: 'clock',
+            title: `Set the day and time for ${serviceLabel(s, services)}`,
+            hint: 'Then the app can remind people when it starts.',
+            to: open(s, 'times'),
+        })),
+    ];
 }
 
 /** How many services on now this person marks that nobody has been marked at yet. */

@@ -6,6 +6,7 @@ import PageHeader from '../components/PageHeader.vue';
 import Sheet from '../components/Sheet.vue';
 import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
+import { useLanding } from '../landing';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
 import { byServiceName, createService, isIn, partsOf, usualServices } from '../services';
@@ -73,6 +74,9 @@ function openAdd(parentId = null) {
     error.value = '';
     adding.value = true;
 }
+
+// From the reminder on Home when there are none yet.
+useLanding({ add: () => openAdd() });
 
 async function add() {
     const name = form.value.name.trim();
