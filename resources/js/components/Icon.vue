@@ -35,6 +35,8 @@ const ICONS = {
         '<circle cx="6.5" cy="7" r="2.5"/><circle cx="17.5" cy="7" r="2.5"/><path d="M2.5 19c.5-3.4 2-5.5 4-5.5s3.5 2.1 4 5.5M13.5 19c.5-3.4 2-5.5 4-5.5s3.5 2.1 4 5.5"/><path d="M9.5 9.5h5"/>',
     // Stacked bars: arrange into groups.
     group: '<path d="M4 6h16M4 12h10M4 18h6"/>',
+    // Sliders: narrow a list down.
+    filter: '<path d="M4 7.5h9M19 7.5h1M4 16.5h1M11 16.5h9"/><circle cx="16" cy="7.5" r="2.5"/><circle cx="8" cy="16.5" r="2.5"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16.5 6.5l2.5 2.5M14 9l2 2"/>',
     worker:
         '<circle cx="10" cy="8" r="4"/><path d="M3 21c1-4.2 3.6-6.5 7-6.5 1.4 0 2.6.4 3.7 1.1"/><path d="M18 14v7M14.5 17.5h7"/>',

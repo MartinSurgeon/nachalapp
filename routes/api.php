@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\MinistryController;
 use App\Http\Controllers\Api\NoteController;
 use App\Http\Controllers\Api\PasswordController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\SyncController;
@@ -33,6 +34,9 @@ Route::middleware('auth')->group(function () {
 
     // Everything else needs a password chosen first (not just a one-time code).
     Route::middleware(EnsurePasswordIsSet::class)->group(function () {
+        // Throttled because changing the number checks the password.
+        Route::put('profile', [ProfileController::class, 'update'])->middleware('throttle:20,1');
+
         Route::get('sync', SyncController::class);
 
         Route::post('members/{id}', [MemberController::class, 'upsert'])->whereUuid('id');

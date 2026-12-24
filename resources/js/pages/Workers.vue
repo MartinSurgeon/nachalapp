@@ -505,9 +505,13 @@ function addedLine(worker) {
                 </p>
                 <p v-if="selected.added_at" class="mt-0.5 text-meta text-ink-soft">{{ addedLine(selected) }}</p>
 
-                <p v-if="isMe(selected)" class="mt-5">
-                    This is you. Change your password in Settings, Account.
-                </p>
+                <template v-if="isMe(selected)">
+                    <p class="mt-5">This is you.</p>
+                    <div class="mt-4 grid gap-3">
+                        <RouterLink to="/settings/account/edit" class="btn btn-primary">Edit your profile</RouterLink>
+                        <RouterLink to="/password" class="btn btn-outline">Change password</RouterLink>
+                    </div>
+                </template>
 
                 <template v-else-if="choosingLead">
                     <h3 class="mt-5 font-bold">Which ministry will {{ firstName(selected) }} lead?</h3>

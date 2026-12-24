@@ -6,6 +6,51 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 24 December 2026: a clearer service list, a better filter, and editing your own profile
+
+### The people on a service's list
+
+**What was wrong.** On a service's page, "From attendance" and "Put in by hand" were two long lists, one under the
+other. You couldn't search them, and nothing showed why someone was there.
+
+**What changed.** They're now two halves you switch between, each with its number of people.
+
+- **From attendance** fills itself. Beside each person are up to six small stones, one for each of their last visits.
+  A filled stone is a visit here; an outline is a visit to another service. When someone is nearly off the list
+  because they've been going elsewhere, it says **"Drops off soon"**.
+- **Put in by hand** has the people and whole ministries you chose, with **Add people** and **Ministries** at the top.
+- Tap anyone to see the dates of those visits and why they're listed. From there you can **always keep** them on the
+  list, or take them off. If you take off the wrong person, tap **Undo**.
+- When adding people, you can filter first and then tick everyone found in one tap.
+
+**A real-life example.** Brother Kojo has four outlined stones after two filled ones on First service. He's been going
+to Second service for a month. You know he's only helping there until January, so you tap his name and **Always keep on
+this list**. Later you put all the Welfare people in Second service: Add people, Filter, Welfare, Tick all, Add.
+
+### The filter on Members
+
+**What was wrong.** You could only choose one ministry, from a row you had to swipe sideways to read.
+
+**What changed.** The **Filter** button opens a list of choices: ministry, service or church, area, age and gender. You
+can choose several. Each choice says how many people it would show, and one that would show nobody can't be tapped.
+What you chose stays above the list, each with a cross to take it off, and it's still there when you go Back from
+someone's page. The same filter is on a service's list and when adding people to it. You can also type names in any
+order: "mensah ama" finds Ama Mensah.
+
+**A real-life example.** You want to visit the older women in Madina. Filter, then Madina, Seniors and Women.
+
+### Administrators can edit their own profile
+
+Go to **Settings, Account, Edit**. You can change your name and the phone number you sign in with. Changing the number
+asks for your password, so nobody who picks up your phone can move your account to their number. Your old number stops
+working for sign-in straight away.
+
+**What it can't do.** You need internet to save your profile or change who is put in by hand. Workers and ministry
+leaders can't edit their own profile. After you change your name, other phones
+may show the old one beside members you added until those members are next changed.
+
+---
+
 ## 18 December 2026: "First service has started" at the top of the app
 
 **What was wrong.** Even with service times, someone still had to remember to open Attendance, tap Take attendance and

@@ -31,29 +31,46 @@ export function serviceLabel(service, services) {
 }
 
 /**
- * Where each person usually comes, learned from attendance: the services and churches of their
- * last few visits. A Map of member id to a Set of service ids. Ministry meetings, one-off events
- * and services deleted since are left out. Someone who stops coming keeps their places, so the
- * list they used to be on still expects them; someone who moves to another service drops off
- * the old one after a few visits.
+ * Everyone's last few visits, newest first: a Map of member id to [{ service_id, held_on }].
+ * Ministry meetings, one-off events and services deleted since are left out.
  */
-export function usualServices(gatherings, services, visits = USUAL_VISITS) {
+export function lastVisits(gatherings, services, visits = USUAL_VISITS) {
     const known = new Set(services.map((s) => s.id));
     const lists = gatherings
         .filter((g) => g.service_id && !g.ministry_id && known.has(g.service_id))
         .sort((a, b) => b.held_on.localeCompare(a.held_on));
-    const usual = new Map();
-    const seen = new Map();
+    const last = new Map();
     for (const g of lists) {
         for (const id of g.present_ids ?? []) {
-            const times = seen.get(id) ?? 0;
-            if (times >= visits) continue;
-            seen.set(id, times + 1);
-            if (!usual.has(id)) usual.set(id, new Set());
-            usual.get(id).add(g.service_id);
+            if (!last.has(id)) last.set(id, []);
+            const theirs = last.get(id);
+            if (theirs.length < visits) theirs.push({ service_id: g.service_id, held_on: g.held_on });
         }
     }
+    return last;
+}
+
+/**
+ * Where each person usually comes, learned from attendance: the services and churches of their
+ * last few visits. A Map of member id to a Set of service ids. Someone who stops coming keeps
+ * their places, so the list they used to be on still expects them; someone who moves to another
+ * service drops off the old one after a few visits.
+ */
+export function usualServices(gatherings, services, visits = USUAL_VISITS) {
+    const usual = new Map();
+    for (const [id, theirs] of lastVisits(gatherings, services, visits)) {
+        usual.set(id, new Set(theirs.map((v) => v.service_id)));
+    }
     return usual;
+}
+
+/**
+ * How many more visits to other services until someone drops off this one's learned list:
+ * 6 when their latest visit was here, 1 when only the oldest of the six was. 0 when none were.
+ */
+export function visitsUntilOff(theirs, serviceId, visits = USUAL_VISITS) {
+    const newest = (theirs ?? []).findIndex((v) => v.service_id === serviceId);
+    return newest < 0 ? 0 : visits - newest;
 }
 
 /** Whether this member was put in this service: by hand, or through one of its ministries. */

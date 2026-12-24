@@ -24,10 +24,12 @@ export {
     isChosen,
     isIn,
     isInAny,
+    lastVisits,
     partsOf,
     serviceLabel,
     servicesOf,
     usualServices,
+    visitsUntilOff,
 } from './service-people';
 import { byServiceName, partsOf, serviceLabel } from './service-people';
 

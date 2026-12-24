@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import Icon from '../components/Icon.vue';
 import SettingsRow from '../components/SettingsRow.vue';
 import TopBar from '../components/TopBar.vue';
 import { auth, can } from '../auth';
@@ -10,7 +11,7 @@ import { joinList } from '../util';
 
 /*
   Settings, then Account: who you are, what you're allowed to do, the services you mark, and
-  your password. Signing out is on the Settings page itself.
+  your password. Administrators can edit their own name and number. Signing out is on the Settings page itself.
 */
 
 // "Church Admin" is CA; a one-word name has one letter.
@@ -56,7 +57,12 @@ const leads = computed(() => (auth.user?.scoped ? joinList(auth.user.ministry_na
 
 <template>
     <main class="page">
-        <TopBar fallback="/settings" />
+        <TopBar fallback="/settings">
+            <RouterLink v-if="can('manage')" to="/settings/account/edit" class="btn btn-quiet">
+                <Icon name="edit" class="size-5" />
+                Edit
+            </RouterLink>
+        </TopBar>
         <h1 class="mt-2 text-title font-bold tracking-tight">Account</h1>
 
         <section v-if="auth.user" class="mt-6">
@@ -84,6 +90,7 @@ const leads = computed(() => (auth.user?.scoped ? joinList(auth.user.ministry_na
             <p v-if="!can('manage')" class="mt-2 text-meta text-ink-soft">An administrator chooses these. Ask one if something is missing.</p>
 
             <div class="mt-6 border-t border-line pt-2">
+                <SettingsRow v-if="can('manage')" to="/settings/account/edit" icon="account" label="Edit profile" hint="Your name, and the number you sign in with" />
                 <SettingsRow to="/password" icon="lock" label="Change password" hint="Other phones signed in as you are signed out" />
             </div>
         </section>

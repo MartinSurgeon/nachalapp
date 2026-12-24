@@ -151,7 +151,7 @@ async function signOut() {
         </RouterLink>
 
         <div class="mt-4 border-t border-line pt-2">
-            <SettingsRow to="/settings/account" icon="key" label="Account" hint="Your password, and what you can do" />
+            <SettingsRow to="/settings/account" icon="key" label="Account" :hint="can('manage') ? 'Your name, phone number and password' : 'Your password, and what you can do'" />
         </div>
 
         <!-- Church: only what this person can open -->

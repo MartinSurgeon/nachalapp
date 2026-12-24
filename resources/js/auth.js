@@ -70,6 +70,12 @@ export async function changePassword(fields) {
     setUser(data.user);
 }
 
+/** Change the signed-in administrator's own name and sign-in number (which needs their password). */
+export async function updateProfile(fields) {
+    const { data } = await http.put('/profile', fields);
+    setUser(data.user);
+}
+
 export async function login(phone, password, remember) {
     const { data } = await http.post('/login', { phone, password, remember });
 

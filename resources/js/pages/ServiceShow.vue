@@ -2,19 +2,18 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
-import MemberPhoto from '../components/MemberPhoto.vue';
-import PersonName from '../components/PersonName.vue';
+import ServicePeople from '../components/ServicePeople.vue';
 import Sheet from '../components/Sheet.vue';
 import TopBar from '../components/TopBar.vue';
 import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
-import { USUAL_VISITS, changePeople, createService, deleteService, isChosen, isIn, partsOf, updateService, usualServices } from '../services';
+import { createService, deleteService, isIn, partsOf, updateService, usualServices } from '../services';
+import { useServerAction } from '../server-action';
 import { toast } from '../toast';
 import { listWorkers } from '../workers';
-import { byName, people } from '../util';
-import { placeOf } from '../area-store';
+import { people } from '../util';
 import { useOptions } from '../options';
 import { DAYS, beforeWords, clockTime, opensAt, scheduleLabel, scheduleOf } from '../service-times';
 
@@ -23,7 +22,7 @@ import { DAYS, beforeWords, clockTime, opensAt, scheduleLabel, scheduleOf } from
   - When: its days and times. Marking opens an hour before it starts and closes when it ends; with
     no set time it can be marked at any time. A part without times of its own uses its church's.
   - Who is on its list: everyone, or the people who come to it. Those are learned from attendance
-    (nobody has to be sorted first), plus anyone put in by hand, one by one or a whole ministry.
+    (nobody has to be sorted first), plus anyone put in by hand (ServicePeople.vue).
   - A church with parts (Saved Church) has no list of its own: each part has one.
   - Who marks it: workers and ministry leaders assigned to mark it. Those assigned to a church mark all its parts.
 */
@@ -38,39 +37,16 @@ const parts = computed(() => (service.value ? partsOf(service.value, services.va
 const members = useLiveQuery(() => activeMembers());
 const ministries = useLiveQuery(() => db.ministries.orderBy('name').toArray());
 
-const direct = computed(() => (members.value ?? []).filter((m) => m.service_ids?.includes(serviceId.value)).sort(byName));
-const viaMinistry = (m) => (service.value?.ministry_ids ?? []).filter((id) => m.ministry_ids?.includes(id));
 // Who usually comes here, learned from the attendance lists on this phone.
 const lists = useLiveQuery(() => db.gatherings.toArray());
 const usual = computed(() => usualServices(lists.value ?? [], services.value ?? []));
 const onList = computed(() => (members.value ?? []).filter((m) => isIn(m, service.value, usual.value)));
-const learned = computed(() =>
-    (members.value ?? []).filter((m) => !isChosen(m, service.value) && usual.value.get(m.id)?.has(serviceId.value)).sort(byName),
+const hasOwnPeople = computed(
+    () => (service.value?.ministry_ids ?? []).length > 0 || (members.value ?? []).some((m) => m.service_ids?.includes(serviceId.value)),
 );
-// A long list shows its first few until asked for the rest.
-const showAllLearned = ref(false);
-const learnedShown = computed(() => (showAllLearned.value ? learned.value : learned.value.slice(0, 8)));
-const hasOwnPeople = computed(() => direct.value.length > 0 || (service.value?.ministry_ids ?? []).length > 0);
 const canHaveParts = computed(() => service.value && !service.value.parent_id && !service.value.open && !hasOwnPeople.value);
 
-const OFFLINE = "You're offline. Connect to the internet to change services and churches.";
-const error = ref('');
-const busy = ref(false);
-
-async function run(action, fallback) {
-    error.value = '';
-    busy.value = true;
-    try {
-        return await action();
-    } catch (e) {
-        error.value = isNetworkError(e)
-            ? OFFLINE
-            : (Object.values(e.response?.data?.errors ?? {})[0]?.[0] ?? errorMessage(e, fallback));
-        return null;
-    } finally {
-        busy.value = false;
-    }
-}
+const { busy, error, run } = useServerAction("You're offline. Connect to the internet to change services and churches.");
 
 // When it is held
 
@@ -152,56 +128,7 @@ async function clearTimes() {
 
 // Who is on its list
 
-const setOpen =(open) => run(() => updateService(serviceId.value, { open }), "That didn't save. Try again in a moment.");
-
-function toggleMinistry(id) {
-    const now = service.value.ministry_ids ?? [];
-    const ministry_ids = now.includes(id) ? now.filter((x) => x !== id) : [...now, id];
-    run(() => updateService(serviceId.value, { ministry_ids }), "That didn't save. Try again in a moment.");
-}
-
-async function removePerson(m) {
-    const done = await run(() => changePeople(service.value, { remove: [m.id] }), "They couldn't be taken out. Try again in a moment.");
-    if (done) toast(`${m.first_name} taken off the ${service.value.name} list`);
-}
-
-// Adding people, from a list that can be searched
-
-const picking = ref(false);
-const query = ref('');
-const chosen = ref(new Set());
-
-function openPicker() {
-    query.value = '';
-    chosen.value = new Set();
-    picking.value = true;
-}
-
-const normalize = (text) => (text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const candidates = computed(() => {
-    const q = normalize(query.value.trim());
-    return (members.value ?? [])
-        .filter((m) => !m.service_ids?.includes(serviceId.value))
-        .filter((m) => !q || normalize(`${m.first_name} ${m.last_name} ${placeOf(m)}`).includes(q))
-        .sort(byName);
-});
-
-function choose(m) {
-    const next = new Set(chosen.value);
-    if (next.has(m.id)) next.delete(m.id);
-    else next.add(m.id);
-    chosen.value = next;
-}
-
-async function addChosen() {
-    const add = [...chosen.value];
-    if (!add.length) return;
-    const done = await run(() => changePeople(service.value, { add }), "They couldn't be added. Try again in a moment.");
-    if (done) {
-        picking.value = false;
-        toast(`${people(add.length)} added to ${service.value.name}`);
-    }
-}
+const setOpen = (open) => run(() => updateService(serviceId.value, { open }), "That didn't save. Try again in a moment.");
 
 // Ushers: workers and ministry leaders, loaded from the server (online only).
 
@@ -320,7 +247,7 @@ async function remove() {
                     : service.open ? 'Everyone in the church is on its list' : `${people(onList.length)} on its list` }}
             </p>
 
-            <p v-if="error && !editing && !picking && !addingPart && !timing" class="mt-4 rounded-xl bg-marigold-soft px-4 py-3 text-umber" role="alert">{{ error }}</p>
+            <p v-if="error && !editing && !addingPart && !timing" class="mt-4 rounded-xl bg-marigold-soft px-4 py-3 text-umber" role="alert">{{ error }}</p>
 
             <!-- When it's held -->
             <section class="mt-8" aria-labelledby="times-heading">
@@ -383,67 +310,16 @@ async function remove() {
                     </button>
                 </div>
 
-                <template v-if="!service.open">
-                    <h3 class="mt-6 font-bold">From attendance <span class="font-normal text-ink-soft">({{ learned.length }})</span></h3>
-                    <p class="text-meta text-ink-soft">
-                        Everyone marked at {{ service.name }} on one of their last {{ USUAL_VISITS }} visits. Nobody has to be put in first:
-                        the list fills itself, and someone who moves to another service drops off after a few weeks.
-                    </p>
-                    <p v-if="!learned.length" class="mt-2 text-ink-soft">No one yet. People join as soon as they're marked here.</p>
-                    <ul v-else class="mt-2 divide-y divide-line">
-                        <li v-for="m in learnedShown" :key="m.id" class="flex items-center gap-3 py-2">
-                            <MemberPhoto :member="m" :size="40" />
-                            <span class="min-w-0 flex-1">
-                                <span class="block truncate font-semibold"><PersonName :member="m" /></span>
-                                <span v-if="placeOf(m)" class="block truncate text-meta text-ink-soft">{{ placeOf(m) }}</span>
-                            </span>
-                        </li>
-                    </ul>
-                    <button v-if="learned.length > learnedShown.length" type="button" class="btn btn-outline mt-2" @click="showAllLearned = true">
-                        Show all {{ learned.length }}
-                    </button>
-
-                    <div class="mt-6 flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="font-bold">Put in by hand <span class="font-normal text-ink-soft">({{ direct.length }})</span></h3>
-                        <button type="button" class="btn btn-outline" :disabled="busy" @click="openPicker">
-                            <Icon name="plus" class="size-5" />
-                            Add people
-                        </button>
-                    </div>
-                    <p class="text-meta text-ink-soft">For people you know come here. You can also choose it on their page, under Edit.</p>
-                    <p v-if="!direct.length" class="mt-2 text-ink-soft">No one yet.</p>
-                    <ul v-else class="mt-2 divide-y divide-line">
-                        <li v-for="m in direct" :key="m.id" class="flex items-center gap-3 py-2">
-                            <MemberPhoto :member="m" :size="40" />
-                            <span class="min-w-0 flex-1">
-                                <span class="block truncate font-semibold"><PersonName :member="m" /></span>
-                                <span v-if="placeOf(m)" class="block truncate text-meta text-ink-soft">{{ placeOf(m) }}</span>
-                            </span>
-                            <button type="button" class="btn-icon -mr-3 shrink-0 text-ink-soft" :disabled="busy" :aria-label="`Take ${m.first_name} off the list`" @click="removePerson(m)">
-                                <Icon name="close" class="size-5" />
-                            </button>
-                        </li>
-                    </ul>
-
-                    <h3 class="mt-6 font-bold">Whole ministries</h3>
-                    <p class="text-meta text-ink-soft">Everyone in a ministry you choose is on the list, and anyone who joins it later too.</p>
-                    <p v-if="!ministries?.length" class="mt-2 text-ink-soft">No ministries yet.</p>
-                    <div v-else class="mt-2 flex flex-wrap gap-2">
-                        <button
-                            v-for="m in ministries"
-                            :key="m.id"
-                            type="button"
-                            role="checkbox"
-                            class="chip"
-                            :aria-checked="(service.ministry_ids ?? []).includes(m.id)"
-                            :disabled="busy"
-                            @click="toggleMinistry(m.id)"
-                        >
-                            <Icon v-if="(service.ministry_ids ?? []).includes(m.id)" name="check" class="-ml-1 mr-1 size-4" />
-                            {{ m.name }}
-                        </button>
-                    </div>
-                </template>
+                <!-- Another service's page starts afresh, without this one's search. -->
+                <ServicePeople
+                    v-if="!service.open && members && lists && ministries"
+                    :key="service.id"
+                    :service="service"
+                    :services="services"
+                    :members="members"
+                    :ministries="ministries"
+                    :lists="lists"
+                />
             </section>
 
             <!-- Who marks it -->
@@ -525,52 +401,6 @@ async function remove() {
                     <button type="button" class="btn btn-quiet" @click="timing = false">Cancel</button>
                 </div>
             </form>
-        </Sheet>
-
-        <!-- Adding people -->
-        <Sheet :open="picking" :title="`Add people to ${service?.name ?? ''}`" @close="picking = false">
-            <label class="relative mt-4 block">
-                <span class="sr-only">Find a person</span>
-                <Icon name="search" class="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-ink-soft" />
-                <input v-model="query" data-autofocus type="search" class="field-input pl-11" placeholder="Find a person" autocomplete="off" />
-            </label>
-            <ul class="-mx-6 mt-3 max-h-[46dvh] overflow-y-auto px-6">
-                <li v-for="m in candidates" :key="m.id">
-                    <button
-                        type="button"
-                        role="checkbox"
-                        :aria-checked="chosen.has(m.id)"
-                        class="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3 rounded-2xl px-3 py-2 text-left aria-checked:bg-brand-soft"
-                        @click="choose(m)"
-                    >
-                        <MemberPhoto :member="m" :size="40" />
-                        <span class="min-w-0 flex-1">
-                            <span class="block truncate font-semibold"><PersonName :member="m" /></span>
-                            <span class="block truncate text-meta text-ink-soft">
-                                {{ viaMinistry(m).length
-                                    ? 'On the list already, through a ministry'
-                                    : usual.get(m.id)?.has(serviceId) ? 'On the list already, from attendance' : placeOf(m) }}
-                            </span>
-                        </span>
-                        <span
-                            class="grid size-8 shrink-0 place-items-center rounded-full"
-                            :class="chosen.has(m.id) ? 'bg-brand text-on-brand' : 'text-transparent shadow-[inset_0_0_0_2px_var(--color-line)]'"
-                            aria-hidden="true"
-                        >
-                            <Icon name="check" class="size-4" />
-                        </span>
-                    </button>
-                </li>
-                <li v-if="!candidates.length" class="py-4 text-ink-soft">
-                    {{ query.trim() ? `No one matches “${query.trim()}”.` : 'Everyone is on this list already.' }}
-                </li>
-            </ul>
-            <p v-if="error" class="field-error">{{ error }}</p>
-            <div class="mt-4 grid gap-3">
-                <button type="button" class="btn btn-primary" :disabled="busy || !chosen.size" @click="addChosen">
-                    {{ chosen.size ? `Add ${people(chosen.size).toLowerCase()}` : 'Choose people to add' }}
-                </button>
-            </div>
         </Sheet>
 
         <!-- Adding a part -->

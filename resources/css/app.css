@@ -300,6 +300,72 @@
     .option[aria-checked='true'] { box-shadow: inset 0 0 0 2px var(--color-brand); }
     .option-small { min-height: 2.875rem; font-weight: 500; font-size: var(--text-meta); }
 
+    /* One visit, as a stepping stone (VisitStones.vue): an outline, or filled when it was here. */
+    .stone {
+        display: inline-block;
+        flex-shrink: 0;
+        width: 0.8125rem;
+        height: 0.75rem;
+        box-shadow: inset 0 0 0 1.5px var(--color-switch-off);
+    }
+    .stone-here { background: var(--color-brand); box-shadow: none; }
+
+    /* A list in two halves (ServicePeople.vue): the chosen half's tab opens into the list below it. */
+    /* Side by side; one above the other when very large text leaves no room. */
+    .halves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); border-bottom: 2px solid var(--color-line); }
+    .half {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        min-width: 0;
+        min-height: 3rem;
+        margin-bottom: -2px;
+        padding: 0.625rem 0.25rem;
+        border-bottom: 3px solid transparent;
+        font-weight: 600;
+        line-height: 1.25;
+        text-align: left;
+        color: var(--color-ink-soft);
+    }
+    .half[aria-selected='true'] { border-color: var(--color-brand); color: var(--color-ink); }
+    .half-count { font-size: var(--text-section); font-weight: 700; }
+    .half[aria-selected='true'] > .half-count { color: var(--color-brand); }
+
+    .person-row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        width: 100%;
+        padding: 0.625rem 0;
+        text-align: left;
+    }
+    .person-row:active { background: color-mix(in oklab, var(--color-brand-soft) 60%, transparent); }
+
+    /* The round tick at the end of a row that can be chosen. */
+    .tick {
+        display: grid;
+        flex-shrink: 0;
+        place-items: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 999px;
+        color: transparent;
+        box-shadow: inset 0 0 0 2px var(--color-line);
+    }
+    .tick-on { background: var(--color-brand); color: var(--color-on-brand); box-shadow: none; }
+
+    /* The buttons of a tall sheet, always in view at its bottom edge. It covers the sheet's own bottom padding. */
+    .sheet-foot {
+        position: sticky;
+        bottom: calc(-1.5rem - env(safe-area-inset-bottom)); /* sticking stops at the padding otherwise, and the list shows below */
+        z-index: 10;
+        margin-inline: -1.5rem;
+        margin-bottom: calc(-1.5rem - env(safe-area-inset-bottom));
+        padding: 0.75rem 1.5rem calc(1.25rem + env(safe-area-inset-bottom));
+        border-top: 1px solid var(--color-line);
+        background: var(--color-paper);
+    }
+
     /* A label and its value side by side. With very large text, the value moves under its label
        instead of squeezing words in half. */
     .fact {
