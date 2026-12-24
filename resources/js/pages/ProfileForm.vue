@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import PasswordInput from '../components/PasswordInput.vue';
 import TopBar from '../components/TopBar.vue';
 import { errorMessage, isNetworkError } from '../api';
 import { auth, updateProfile } from '../auth';
@@ -90,11 +91,9 @@ async function save() {
             </div>
             <div v-if="newNumber">
                 <label for="profile-password" class="field-label">Your password</label>
-                <input
+                <PasswordInput
                     id="profile-password"
                     v-model="form.current_password"
-                    type="password"
-                    class="field-input"
                     autocomplete="current-password"
                     :aria-invalid="Boolean(errors.current_password)"
                     aria-describedby="profile-password-note"

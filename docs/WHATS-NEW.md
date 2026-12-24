@@ -6,6 +6,20 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 24 December 2026: an eye to see the password you're typing
+
+**What was wrong.** Password boxes only showed dots. On a small phone keyboard it's easy to press a wrong letter and not
+know why you can't sign in.
+
+**What changed.** Every password box now has an eye. Tap it to see what you typed, and tap again to hide it. It's hidden
+to begin with, and hides by itself when you press Sign in or Save, or leave the app. It only shows what you're typing
+now: nobody, not even an administrator, can use it to see a saved password.
+
+**A real-life example.** Brother Kofi can't sign in. He types his password again, taps the eye, and sees that his phone
+missed a letter. He adds it and signs in, without asking for a new code.
+
+---
+
 ## 24 December 2026: tapping a reminder opens the very thing to do
 
 **What was wrong.** Some reminders only took you near the thing. You still had to look for the right service, or scroll
