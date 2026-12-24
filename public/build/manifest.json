@@ -8,7 +8,7 @@
     "src": "node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2"
   },
   "resources/css/app.css": {
-    "file": "assets/app-ByjsckbN.css",
+    "file": "assets/app-CjfPbHYX.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -33,7 +33,7 @@
     "src": "resources/images/nachal-mark-solid.png"
   },
   "resources/js/app.js": {
-    "file": "assets/app-8KB5yJfj.js",
+    "file": "assets/app-Cf6YjTnw.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
