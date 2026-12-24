@@ -9,8 +9,9 @@ import MissedCard from '../components/MissedCard.vue';
 import NotSeenCard from '../components/NotSeenCard.vue';
 import OnNowCard from '../components/OnNowCard.vue';
 import SyncBadge from '../components/SyncBadge.vue';
+import TodoList from '../components/TodoList.vue';
 import { latestClosedMissed, latestNoteSince, notSeenLately } from '../attendance-report';
-import { can } from '../auth';
+import { auth, can } from '../auth';
 import { db } from '../db';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
@@ -18,7 +19,7 @@ import { useNow } from '../now';
 import { useOptions } from '../options';
 import { ymdOf } from '../service-times';
 import { syncState } from '../sync';
-import { byName, monthName, parseBirth, people, weekday } from '../util';
+import { byName, monthName, parseBirth, weekday } from '../util';
 import { placeOf } from '../area-store';
 
 const options = useOptions();
@@ -53,8 +54,10 @@ const downloading = computed(() => syncState.syncing && !syncState.lastSync);
 const summary = computed(() => {
     const count = members.value?.length ?? 0;
     const groups = ministries.value?.length ?? 0;
-    const serving = groups === 1 ? '1 ministry' : `${groups} ministries`;
-    return `${people(count)} in the directory, serving in ${serving}.`;
+    const has = `${count} ${count === 1 ? 'member' : 'members'}`;
+    // A ministry leader sees only their own members and ministries.
+    if (auth.user?.scoped) return `You lead ${has}${groups ? ` in your ${groups === 1 ? 'ministry' : `${groups} ministries`}` : ''}.`;
+    return `We have ${has}${groups ? ` and ${groups} ${groups === 1 ? 'ministry' : 'ministries'}` : ''}.`;
 });
 
 const birthdays = computed(() =>
@@ -103,6 +106,7 @@ const recent = computed(() =>
 
         <!-- A service this person marks that's on now comes first: it's what they're here to do. -->
         <OnNowCard class="mb-8" />
+        <TodoList class="mb-8" />
 
         <template v-if="members !== undefined">
             <p class="max-w-[22ch] text-[1.875rem] leading-[1.15] font-medium">

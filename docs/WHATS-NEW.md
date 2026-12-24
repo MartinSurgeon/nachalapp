@@ -6,6 +6,39 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 24 December 2026: the app reminds people what they need to do
+
+**What was wrong.** If something was left undone, like a service nobody marked, the app stayed quiet about it.
+
+**What changed.** Home has a **To do** list near the top, and the **Home** button at the bottom shows a red number: how
+many things are waiting. Both stay until the things are done. Each person sees only what they can do.
+
+- **Everyone:** changes that are still only on this phone, or that weren't saved.
+- **People who mark attendance:** "You mark First service tomorrow", with the time.
+- **Administrators, and people who can keep attendance open longer:** "No one was marked at First service on Sunday".
+  Tap to mark who came, or tap **We didn't meet that day**.
+- **Administrators:** services with nobody chosen to mark them, or with no day and time.
+
+The red number also counts the boxes Home already had: a service that's on with nobody marked, people to check on, and a
+backup that didn't work.
+
+**A real-life example.** On Saturday, Sister Esi opens the app and reads "You mark First service tomorrow. It starts at
+7:00am. You can start marking at 6:00am."
+
+**What it can't do.** You see reminders when you open the app. It doesn't make the phone ring or send a message while
+the app is closed.
+
+---
+
+## 24 December 2026: simpler words on Home
+
+Home used to say "85 people in the directory, serving in 15 ministries." It now says **"We have 85 members and 15
+ministries."** A ministry leader, who sees only their own people, reads "You lead 12 members in your ministry."
+
+The **On now** box also no longer runs off the side of the screen on phones set to very large text.
+
+---
+
 ## 24 December 2026: a clearer service list, a better filter, and editing your own profile
 
 ### The people on a service's list
