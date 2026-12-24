@@ -6,6 +6,26 @@ The newest is at the top. The technical details live in the [README](../README.m
 
 ---
 
+## 24 December 2026: tapping a reminder opens the very thing to do
+
+**What was wrong.** Some reminders only took you near the thing. You still had to look for the right service, or scroll
+down a long page.
+
+**What changed.** One tap now opens the thing itself:
+
+- **"No one was marked at First service on Sunday"** opens that Sunday's list, ready to tick names.
+- **"Choose who marks First service"** goes straight to the names to choose from.
+- **"Set the day and time for Midweek service"** opens the box where you set them.
+- **The backup notice** opens what to do about it.
+
+Each service now has its own reminder. If there are many, Home shows the first 4 and a button for the rest. "You mark
+First service tomorrow" is only a note, because there's nothing to do yet.
+
+**A real-life example.** On Monday the administrator taps "No one was marked at First service yesterday", and the list
+for that service opens. They tick the names from the paper list and go back to Home, where the reminder is gone.
+
+---
+
 ## 24 December 2026: the app reminds people what they need to do
 
 **What was wrong.** If something was left undone, like a service nobody marked, the app stayed quiet about it.

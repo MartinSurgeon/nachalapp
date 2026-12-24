@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import ServicePeople from '../components/ServicePeople.vue';
@@ -7,6 +7,7 @@ import Sheet from '../components/Sheet.vue';
 import TopBar from '../components/TopBar.vue';
 import { errorMessage, isNetworkError } from '../api';
 import { db } from '../db';
+import { useLanding } from '../landing';
 import { useLiveQuery } from '../live';
 import { activeMembers } from '../members';
 import { createService, deleteService, isIn, partsOf, updateService, usualServices } from '../services';
@@ -154,6 +155,31 @@ async function toggleUsher(worker) {
         toast(usher_ids.includes(worker.id) ? `${first} now marks ${service.value.name}` : `${first} no longer marks ${service.value.name}`);
     }
 }
+
+// From a reminder on Home: straight to the days and times, or down to the people to choose from,
+// once everything above them (and the people themselves) has loaded.
+const goToMarkers = ref(false);
+const goToTimes = ref(false);
+useLanding({ markers: () => (goToMarkers.value = true), times: () => (goToTimes.value = true) });
+watch(
+    () => goToTimes.value && Boolean(service.value),
+    (ready) => {
+        if (!ready) return;
+        goToTimes.value = false;
+        openTimes();
+    },
+);
+watch(
+    () => goToMarkers.value && Boolean(service.value && members.value && lists.value && ministries.value && (workers.value || workersError.value)),
+    async (ready) => {
+        if (!ready) return;
+        goToMarkers.value = false;
+        await nextTick();
+        const heading = document.getElementById('ushers-heading');
+        heading?.scrollIntoView({ block: 'start' });
+        heading?.focus({ preventScroll: true });
+    },
+);
 
 // Parts
 
@@ -324,7 +350,7 @@ async function remove() {
 
             <!-- Who marks it -->
             <section class="mt-8" aria-labelledby="ushers-heading">
-                <h2 id="ushers-heading" class="border-b border-line pb-1 text-name font-bold">Who marks it</h2>
+                <h2 id="ushers-heading" tabindex="-1" class="scroll-mt-24 outline-none border-b border-line pb-1 text-name font-bold">Who marks it</h2>
                 <p class="mt-2 text-meta text-ink-soft">
                     {{ parts.length
                         ? `They mark every part of ${service.name}. Administrators mark every list already.`
@@ -335,9 +361,13 @@ async function remove() {
                     {{ workersError }}
                     <template v-if="service.ushers?.length"> Marked now by: {{ service.ushers.map((u) => u.name).join(', ') }}.</template>
                 </p>
-                <p v-else-if="workers && !workers.length" class="mt-3 text-ink-soft">
-                    No workers yet. Add them under Settings, Workers, then choose them here.
-                </p>
+                <div v-else-if="workers && !workers.length" class="mt-3">
+                    <p class="text-ink-soft">No workers yet. Add them, then choose them here.</p>
+                    <RouterLink to="/workers" class="btn btn-outline mt-3">
+                        <Icon name="worker" class="size-5" />
+                        Add workers
+                    </RouterLink>
+                </div>
                 <div v-else-if="workers" class="mt-3 flex flex-wrap gap-2">
                     <button
                         v-for="w in workers"
